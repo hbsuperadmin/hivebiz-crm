@@ -155,6 +155,8 @@
       let currentProfile = null;
       let currentPerms = null;
       let currentDeals = [];
+      let currentProjects = [];
+      let currentUsersMap = {};
       let isLoggingOut = false;
 
       const loginView = document.getElementById('loginView');
@@ -165,6 +167,8 @@
         currentProfile = null;
         currentPerms = null;
         currentDeals = [];
+        currentProjects = [];
+        currentUsersMap = {};
         appShell?.classList.add('hidden');
         loginView?.classList.remove('hidden');
         const passInput = document.getElementById('passwordInput');
@@ -176,6 +180,69 @@
           profile?.ag_role === 'hr_no_comm' ||
           profile?.hivework_role === 'hr_admin'
         );
+      }
+
+      async function loadProjects() {
+        try {
+          const { data, error } = await supabase
+            .from('projects')
+            .select('id, project_name_th, project_name_en, is_active')
+            .eq('is_active', true)
+            .order('project_name_th', { ascending: true });
+          if (!error && Array.isArray(data)) {
+            currentProjects = data;
+          }
+        } catch (_) {
+          currentProjects = [];
+        }
+      }
+
+      async function loadUsersMap() {
+        if (currentProfile?.ag_role !== 'admin') {
+          currentUsersMap = {};
+          return;
+        }
+        try {
+          const { data, error } = await supabase
+            .from('ag_inhouse_users')
+            .select('user_id, employee_code, nickname, full_name');
+          if (!error && Array.isArray(data)) {
+            const map = {};
+            data.forEach((u) => {
+              const label = u.nickname || u.full_name || u.employee_code || u.user_id;
+              if (u.user_id) map[u.user_id] = label;
+              if (u.employee_code) map[u.employee_code] = label;
+            });
+            currentUsersMap = map;
+          }
+        } catch (_) {
+          currentUsersMap = {};
+        }
+      }
+
+      async function handleSubmitSpecialCase(payload) {
+        const { error } = await supabase.from('ag_deal_splits').insert({
+          invoice_no: String(payload.invoice_no || '').trim(),
+          project_id: payload.project_id || null,
+          unit_code: String(payload.unit_code || '').trim(),
+          deal_type: payload.deal_type,
+          c_mode: payload.c_mode || 'C_PC_ALL',
+          split_a: Number(payload.split_a ?? 40),
+          split_b: Number(payload.split_b ?? 0),
+          override_ycr_percent: Number(payload.override_ycr_percent || 0),
+          special_reason: String(payload.special_reason || '').trim(),
+          approval_status: 'pending_admin',
+          submitted_by_employee_code: currentProfile?.employee_code || null,
+        });
+
+        if (error) {
+          alert(`ส่งคำขอไม่สำเร็จ: ${error.message}`);
+          return;
+        }
+
+        alert('ส่งคำขอเงื่อนไขพิเศษเรียบร้อย รอผู้ดูแลระบบอนุมัติ');
+        await loadWorkspace();
+        switchTab('deals');
       }
 
       function switchTab(tabName) {
@@ -201,6 +268,9 @@
             profile: currentProfile,
             perms: currentPerms,
             deals: currentDeals,
+            projects: currentProjects,
+            usersMap: currentUsersMap,
+            onSubmitSpecialCase: handleSubmitSpecialCase,
           });
         }
       }
@@ -244,11 +314,17 @@
           }
 
           if (currentPerms.canViewDeals && !isHrRestricted(profile)) {
-            const { data: dealsData } = await supabase.from('ag_deals').select('*');
+            const [{ data: dealsData }] = await Promise.all([
+              supabase.from('ag_deals').select('*'),
+              loadProjects(),
+              loadUsersMap(),
+            ]);
             currentDeals = dealsData || [];
             document.getElementById('kpiDeals').textContent = String(currentDeals.length);
           } else {
             currentDeals = [];
+            currentProjects = [];
+            currentUsersMap = {};
             document.getElementById('kpiDeals').textContent = '0';
           }
 
