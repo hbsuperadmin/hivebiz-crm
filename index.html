@@ -115,13 +115,145 @@
             </div>
           </section>
 
-          <section id="tab-leads" class="hidden bg-white border border-slate-200 rounded-xl p-5">
-            <h2 class="text-base font-semibold mb-2">Leads</h2>
-            <p id="leadsStatusText" class="text-sm text-slate-500">กำลังโหลดข้อมูล...</p>
+          <!-- แท็บ Leads (เพิ่ม / ลบ / ค้นหา / แก้ไข) -->
+          <section id="tab-leads" class="hidden space-y-4">
+            <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+              <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <div>
+                  <h2 class="text-base font-semibold">Leads</h2>
+                  <p id="leadsStatusText" class="text-sm text-slate-500">กำลังโหลดข้อมูล...</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <input
+                    id="leadSearchInput"
+                    type="text"
+                    placeholder="ค้นหาชื่อ / เบอร์ / โครงการ..."
+                    class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-60"
+                  />
+                  <button
+                    id="openLeadModalBtn"
+                    type="button"
+                    class="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
+                  >
+                    + เพิ่ม Lead
+                  </button>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                <table class="min-w-full text-sm">
+                  <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th class="text-left px-3 py-2">#</th>
+                      <th class="text-left px-3 py-2">ลูกค้า / เบอร์</th>
+                      <th class="text-left px-3 py-2">โครงการ</th>
+                      <th class="text-left px-3 py-2">ประเภท</th>
+                      <th class="text-left px-3 py-2">สถานะ</th>
+                      <th class="text-right px-3 py-2">จัดการ</th>
+                    </tr>
+                  </thead>
+                  <tbody id="leadsTableBody" class="divide-y divide-slate-100">
+                    <tr>
+                      <td colspan="6" class="px-3 py-6 text-center text-slate-400">กำลังโหลดข้อมูล...</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </section>
 
-          <section id="tab-deals" class="hidden">
+          <!-- แท็บรายงานเบิกคอมมิชชั่น -->
+          <section id="tab-deals" class="hidden space-y-4">
+            <div class="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="dealMonthFilter" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white">
+                  <option value="all">ทุกเดือน</option>
+                  <option value="01">มกราคม</option>
+                  <option value="02">กุมภาพันธ์</option>
+                  <option value="03">มีนาคม</option>
+                  <option value="04">เมษายน</option>
+                  <option value="05">พฤษภาคม</option>
+                  <option value="06">มิถุนายน</option>
+                  <option value="07">กรกฎาคม</option>
+                  <option value="08">สิงหาคม</option>
+                  <option value="09">กันยายน</option>
+                  <option value="10">ตุลาคม</option>
+                  <option value="11">พฤศจิกายน</option>
+                  <option value="12">ธันวาคม</option>
+                </select>
+                <select id="dealYearFilter" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white">
+                  <option value="all">ทุกปี</option>
+                </select>
+                <input
+                  id="dealSearchInput"
+                  type="text"
+                  placeholder="ค้นหา INV / โครงการ / เลขห้อง..."
+                  class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-60"
+                />
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  id="openDealModalBtn"
+                  type="button"
+                  class="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
+                >
+                  + บันทึกดีลปกติ
+                </button>
+                <button
+                  id="openSpecialCaseModalBtn"
+                  type="button"
+                  class="px-3.5 py-1.5 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-700"
+                >
+                  + ยื่นเงื่อนไขพิเศษ
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div class="bg-white border border-slate-200 rounded-xl p-4">
+                <div class="text-xs text-slate-500">ยอดปิดตามเดือน/ปีที่เลือก (หัก VAT 7%)</div>
+                <div id="monthlyClosedSales" class="text-2xl font-bold mt-1 text-slate-900">0.00</div>
+              </div>
+              <div class="bg-white border border-slate-200 rounded-xl p-4">
+                <div class="text-xs text-slate-500">จำนวนดีลที่ปิดในรอบที่เลือก</div>
+                <div id="monthlyClosedCount" class="text-2xl font-bold mt-1 text-slate-900">0</div>
+              </div>
+              <div class="bg-white border border-slate-200 rounded-xl p-4">
+                <div class="text-xs text-slate-500">คอมมิชชั่นรวมโดยประมาณ</div>
+                <div id="monthlyCommTotal" class="text-2xl font-bold mt-1 text-emerald-700">0.00</div>
+              </div>
+            </div>
+
             <div id="commissionContainer"></div>
+
+            <div class="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-slate-800">รายการดีล / เบิกคอมมิชชั่น</h3>
+                <span id="dealsFilterSummary" class="text-xs text-slate-500"></span>
+              </div>
+              <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                <table class="min-w-full text-sm">
+                  <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th class="text-left px-3 py-2">#</th>
+                      <th class="text-left px-3 py-2">INV</th>
+                      <th class="text-left px-3 py-2">โครงการ</th>
+                      <th class="text-left px-3 py-2">ห้อง</th>
+                      <th class="text-left px-3 py-2">วันที่ปิด</th>
+                      <th class="text-right px-3 py-2">ยอดขาย (หัก VAT 7%)</th>
+                      <th class="text-right px-3 py-2">คอมฯ</th>
+                      <th class="text-right px-3 py-2">จัดการ</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dealsTableBody" class="divide-y divide-slate-100">
+                    <tr>
+                      <td colspan="8" class="px-3 py-6 text-center text-slate-400">ไม่พบรายการ</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </section>
 
           <section id="tab-settings" class="hidden bg-white border border-slate-200 rounded-xl p-5">
@@ -129,6 +261,168 @@
             <p class="text-sm text-slate-500">จัดการสัดส่วน YCR รายบุคคล (เฉพาะผู้ดูแลระบบ)</p>
           </section>
         </main>
+      </div>
+    </div>
+
+    <!-- Modal: เพิ่ม / แก้ไข Lead -->
+    <div id="leadModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+      <div class="w-full max-w-lg bg-white rounded-2xl shadow-lg border border-slate-200 p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 id="leadModalTitle" class="text-base font-semibold">เพิ่ม Lead</h3>
+          <button type="button" data-close-modal="leadModal" class="text-slate-400 hover:text-slate-700">✕</button>
+        </div>
+        <form id="leadForm" class="space-y-3">
+          <input type="hidden" id="leadIdInput" />
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">ชื่อลูกค้า *</label>
+              <input id="leadNameInput" type="text" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">เบอร์โทร</label>
+              <input id="leadPhoneInput" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">โครงการ</label>
+            <select id="leadProjectSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"></select>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">ประเภท</label>
+              <select id="leadTypeInput" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                <option value="RENT">เช่า</option>
+                <option value="SALE">ขาย</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">สถานะ</label>
+              <select id="leadStatusInput" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                <option value="new">ใหม่</option>
+                <option value="viewing">นัดชม</option>
+                <option value="negotiating">เจรจา</option>
+                <option value="closed">ปิดดีล</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">หมายเหตุ</label>
+            <textarea id="leadNotesInput" rows="2" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" data-close-modal="leadModal" class="px-3.5 py-2 rounded-lg border border-slate-300 text-sm">ยกเลิก</button>
+            <button type="submit" class="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium">บันทึก</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal: เพิ่ม / แก้ไข ดีลปกติ -->
+    <div id="dealModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+      <div class="w-full max-w-lg bg-white rounded-2xl shadow-lg border border-slate-200 p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 id="dealModalTitle" class="text-base font-semibold">บันทึกดีลปกติ</h3>
+          <button type="button" data-close-modal="dealModal" class="text-slate-400 hover:text-slate-700">✕</button>
+        </div>
+        <form id="dealForm" class="space-y-3">
+          <input type="hidden" id="dealIdInput" />
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">เลขที่ INV *</label>
+              <input id="dealInvoiceInput" type="text" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">เลขห้อง</label>
+              <input id="dealUnitInput" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">โครงการ *</label>
+            <select id="dealProjectSelect" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"></select>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">ประเภทดีล</label>
+              <select id="dealTypeInput" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                <option value="RST_SHOP">เช่าทรัพย์ Shop</option>
+                <option value="RST_OUT">เช่านอก Shop</option>
+                <option value="SALE">ขาย</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">ยอดขาย/ค่าเช่า (บาท)</label>
+              <input id="dealAmountInput" type="number" step="0.01" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">วันที่ปิดดีล *</label>
+              <input id="dealClosedDateInput" type="date" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">ค่าคอมมิชชั่นส่วนตัว (บาท)</label>
+            <input id="dealCommInput" type="number" step="0.01" value="0" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" data-close-modal="dealModal" class="px-3.5 py-2 rounded-lg border border-slate-300 text-sm">ยกเลิก</button>
+            <button type="submit" class="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium">บันทึก</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal: ยื่นเงื่อนไขพิเศษ (เปิดเฉพาะตอนกดปุ่มเงื่อนไขพิเศษ) -->
+    <div id="specialCaseModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+      <div class="w-full max-w-lg bg-white rounded-2xl shadow-lg border border-amber-200 p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-semibold text-amber-900">ยื่นเงื่อนไขพิเศษ (รออนุมัติ)</h3>
+          <button type="button" data-close-modal="specialCaseModal" class="text-slate-400 hover:text-slate-700">✕</button>
+        </div>
+        <form id="specialCaseForm" class="space-y-3">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">เลขที่ INV *</label>
+              <input id="scInvoiceInput" type="text" required placeholder="INV2026120001" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">เลขห้อง</label>
+              <input id="scUnitInput" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">โครงการ *</label>
+            <select id="scProjectSelect" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"></select>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">ประเภทดีล</label>
+              <select id="scDealTypeInput" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                <option value="RST_SHOP">เช่าทรัพย์ Shop</option>
+                <option value="RST_OUT">เช่านอก Shop</option>
+                <option value="SALE">ขาย</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">% YCR ที่ขอ *</label>
+              <input id="scOverrideInput" type="number" step="0.1" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">โหมดช่อง C</label>
+              <select id="scCModeInput" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                <option value="C_PC_ALL">C_PC_ALL</option>
+                <option value="C_SPLIT">C_SPLIT</option>
+                <option value="C_TRANSFER">C_TRANSFER</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">เหตุผลเงื่อนไขพิเศษ *</label>
+            <textarea id="scReasonInput" rows="3" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" data-close-modal="specialCaseModal" class="px-3.5 py-2 rounded-lg border border-slate-300 text-sm">ยกเลิก</button>
+            <button type="submit" class="px-4 py-2 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-700">ส่งคำขออนุมัติ</button>
+          </div>
+        </form>
       </div>
     </div>
 
@@ -142,18 +436,17 @@
       } from './supabaseClient.js';
       import { renderCommissionView } from './commissionView.js';
 
-      // แปลงรหัสสิทธิ์เป็นภาษาไทยสำหรับแสดงผลหน้าจอ (ไม่กระทบค่าจริงในฐานข้อมูล/RLS)
       const ROLE_LABELS = {
         admin: 'ผู้ดูแลระบบ',
         hr_admin: 'ผู้ดูแลฝ่ายบุคคล',
         hr_no_comm: 'เจ้าหน้าที่ฝ่ายบุคคล',
         ag_inhouse: 'ที่ปรึกษาอสังหาริมทรัพย์',
       };
-
       const formatRoleLabel = (role) => ROLE_LABELS[role] ?? 'ไม่ระบุสิทธิ์';
 
       let currentProfile = null;
       let currentPerms = null;
+      let currentLeads = [];
       let currentDeals = [];
       let currentProjects = [];
       let currentUsersMap = {};
@@ -163,9 +456,25 @@
       const appShell = document.getElementById('appShell');
       const loginError = document.getElementById('loginError');
 
+      const escapeHtml = (v) =>
+        String(v ?? '')
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;');
+
+      function openModal(id) {
+        document.getElementById(id)?.classList.remove('hidden');
+      }
+
+      function closeModal(id) {
+        document.getElementById(id)?.classList.add('hidden');
+      }
+
       function showLoginScreen() {
         currentProfile = null;
         currentPerms = null;
+        currentLeads = [];
         currentDeals = [];
         currentProjects = [];
         currentUsersMap = {};
@@ -182,6 +491,27 @@
         );
       }
 
+      function populateProjectSelects() {
+        const options = [
+          '<option value="">-- เลือกโครงการ (BHub Connect) --</option>',
+          ...currentProjects.map((p) => {
+            const label = p.project_name_en ? `${p.project_name_th} (${p.project_name_en})` : p.project_name_th;
+            return `<option value="${escapeHtml(p.id)}">${escapeHtml(label)}</option>`;
+          }),
+        ].join('');
+
+        ['leadProjectSelect', 'dealProjectSelect', 'scProjectSelect'].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.innerHTML = options;
+        });
+      }
+
+      function getProjectName(projectId) {
+        const p = currentProjects.find((x) => x.id === projectId);
+        if (!p) return projectId || '-';
+        return p.project_name_en ? `${p.project_name_th} (${p.project_name_en})` : p.project_name_th;
+      }
+
       async function loadProjects() {
         try {
           const { data, error } = await supabase
@@ -191,6 +521,7 @@
             .order('project_name_th', { ascending: true });
           if (!error && Array.isArray(data)) {
             currentProjects = data;
+            populateProjectSelects();
           }
         } catch (_) {
           currentProjects = [];
@@ -220,6 +551,146 @@
         }
       }
 
+      function renderLeadsTable() {
+        const q = (document.getElementById('leadSearchInput')?.value || '').trim().toLowerCase();
+        const rows = currentLeads.filter((item) => {
+          if (!q) return true;
+          const hay = [
+            item.customer_name,
+            item.phone,
+            item.lead_type,
+            item.status,
+            getProjectName(item.project_id),
+          ]
+            .join(' ')
+            .toLowerCase();
+          return hay.includes(q);
+        });
+
+        const tbody = document.getElementById('leadsTableBody');
+        if (!tbody) return;
+
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">ไม่พบรายการ Leads</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = rows
+          .map(
+            (item, idx) => `
+              <tr>
+                <td class="px-3 py-2 text-slate-500">${idx + 1}</td>
+                <td class="px-3 py-2">
+                  <div class="font-medium text-slate-900">${escapeHtml(item.customer_name || '-')}</div>
+                  <div class="text-xs text-slate-500">${escapeHtml(item.phone || '-')}</div>
+                </td>
+                <td class="px-3 py-2 text-slate-700">${escapeHtml(getProjectName(item.project_id))}</td>
+                <td class="px-3 py-2">${escapeHtml(item.lead_type || '-')}</td>
+                <td class="px-3 py-2">${escapeHtml(item.status || '-')}</td>
+                <td class="px-3 py-2 text-right space-x-1">
+                  <button type="button" data-edit-lead="${escapeHtml(item.id)}" class="px-2 py-1 text-xs rounded border border-slate-300 hover:bg-slate-100">แก้ไข</button>
+                  <button type="button" data-delete-lead="${escapeHtml(item.id)}" class="px-2 py-1 text-xs rounded border border-rose-200 text-rose-700 hover:bg-rose-50">ลบ</button>
+                </td>
+              </tr>
+            `
+          )
+          .join('');
+      }
+
+      function populateYearOptions() {
+        const yearSelect = document.getElementById('dealYearFilter');
+        if (!yearSelect) return;
+        const currentVal = yearSelect.value || 'all';
+        const years = new Set([String(new Date().getFullYear())]);
+        currentDeals.forEach((d) => {
+          const dateStr = d.closed_date || d.created_at || '';
+          const y = String(dateStr).slice(0, 4);
+          if (/^\d{4}$/.test(y)) years.add(y);
+        });
+        const sorted = Array.from(years).sort((a, b) => Number(b) - Number(a));
+        yearSelect.innerHTML = [
+          '<option value="all">ทุกปี</option>',
+          ...sorted.map((y) => `<option value="${y}">${y} (พ.ศ. ${Number(y) + 543})</option>`),
+        ].join('');
+        yearSelect.value = sorted.includes(currentVal) || currentVal === 'all' ? currentVal : 'all';
+      }
+
+      function getFilteredDeals() {
+        const m = document.getElementById('dealMonthFilter')?.value || 'all';
+        const y = document.getElementById('dealYearFilter')?.value || 'all';
+        const q = (document.getElementById('dealSearchInput')?.value || '').trim().toLowerCase();
+
+        return currentDeals.filter((d) => {
+          const rawDate = String(d.closed_date || d.created_at || '');
+          const dy = rawDate.slice(0, 4);
+          const dm = rawDate.slice(5, 7);
+          if (y !== 'all' && dy !== y) return false;
+          if (m !== 'all' && dm !== m) return false;
+          if (!q) return true;
+          const hay = [d.invoice_no, d.unit_code, d.deal_type, getProjectName(d.project_id)]
+            .join(' ')
+            .toLowerCase();
+          return hay.includes(q);
+        });
+      }
+
+      function renderDealsAndMonthlySummary() {
+        populateYearOptions();
+        const filtered = getFilteredDeals();
+
+        let netSalesSum = 0;
+        let commSum = 0;
+        filtered.forEach((d) => {
+          const amount = Number(d.sale_amount ?? d.amount ?? 0) || 0;
+          netSalesSum += amount / 1.07;
+          commSum += Number(d.commission_amount ?? d.personal_commission ?? 0) || 0;
+        });
+
+        const fmt = (n) =>
+          Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+        document.getElementById('monthlyClosedSales').textContent = fmt(netSalesSum);
+        document.getElementById('monthlyClosedCount').textContent = String(filtered.length);
+        document.getElementById('monthlyCommTotal').textContent = fmt(commSum);
+
+        const m = document.getElementById('dealMonthFilter')?.value || 'all';
+        const y = document.getElementById('dealYearFilter')?.value || 'all';
+        document.getElementById('dealsFilterSummary').textContent =
+          `รอบที่เลือก: ${m === 'all' ? 'ทุกเดือน' : `เดือน ${m}`} / ${y === 'all' ? 'ทุกปี' : y} (${filtered.length} รายการ)`;
+
+        const tbody = document.getElementById('dealsTableBody');
+        if (!tbody) return;
+
+        if (!filtered.length) {
+          tbody.innerHTML = '<tr><td colspan="8" class="px-3 py-6 text-center text-slate-400">ไม่พบรายการเบิกคอมมิชชั่น</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = filtered
+          .map((d, idx) => {
+            const amount = Number(d.sale_amount ?? d.amount ?? 0) || 0;
+            const net = amount / 1.07;
+            const comm = Number(d.commission_amount ?? d.personal_commission ?? 0) || 0;
+            const dateDisplay = String(d.closed_date || d.created_at || '').slice(0, 10) || '-';
+            return `
+              <tr>
+                <td class="px-3 py-2 text-slate-500">${idx + 1}</td>
+                <td class="px-3 py-2 font-medium">${escapeHtml(d.invoice_no || '-')}</td>
+                <td class="px-3 py-2">${escapeHtml(getProjectName(d.project_id))}</td>
+                <td class="px-3 py-2">${escapeHtml(d.unit_code || '-')}</td>
+                <td class="px-3 py-2">${escapeHtml(dateDisplay)}</td>
+                <td class="px-3 py-2 text-right">${fmt(net)}</td>
+                <td class="px-3 py-2 text-right text-emerald-700 font-medium">${fmt(comm)}</td>
+                <td class="px-3 py-2 text-right space-x-1">
+                  <button type="button" data-edit-deal="${escapeHtml(d.id)}" class="px-2 py-1 text-xs rounded border border-slate-300 hover:bg-slate-100">แก้ไข</button>
+                  <button type="button" data-delete-deal="${escapeHtml(d.id)}" class="px-2 py-1 text-xs rounded border border-rose-200 text-rose-700 hover:bg-rose-50">ลบ</button>
+                </td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+
       async function handleSubmitSpecialCase(payload) {
         const { error } = await supabase.from('ag_deal_splits').insert({
           invoice_no: String(payload.invoice_no || '').trim(),
@@ -241,6 +712,7 @@
         }
 
         alert('ส่งคำขอเงื่อนไขพิเศษเรียบร้อย รอผู้ดูแลระบบอนุมัติ');
+        closeModal('specialCaseModal');
         await loadWorkspace();
         switchTab('deals');
       }
@@ -263,11 +735,16 @@
           btn.classList.toggle('hover:bg-slate-100', !active);
         });
 
+        if (tabName === 'leads') {
+          renderLeadsTable();
+        }
+
         if (tabName === 'deals') {
+          renderDealsAndMonthlySummary();
           renderCommissionView(document.getElementById('commissionContainer'), {
             profile: currentProfile,
             perms: currentPerms,
-            deals: currentDeals,
+            deals: getFilteredDeals(),
             projects: currentProjects,
             usersMap: currentUsersMap,
             onSubmitSpecialCase: handleSubmitSpecialCase,
@@ -303,19 +780,23 @@
             ?.classList.toggle('hidden', !currentPerms.canViewCommissionSettings);
 
           if (canViewLeads) {
-            const { count: leadCount } = await supabase
+            const { data: leadsData, count: leadCount } = await supabase
               .from('ag_leads')
-              .select('*', { count: 'exact', head: true });
-            document.getElementById('kpiLeads').textContent = String(leadCount ?? 0);
-            document.getElementById('leadsStatusText').textContent = `จำนวน Leads ที่เข้าถึงได้: ${leadCount ?? 0} รายการ`;
+              .select('*', { count: 'exact' })
+              .order('created_at', { ascending: false });
+            currentLeads = leadsData || [];
+            const totalLeads = leadCount ?? currentLeads.length;
+            document.getElementById('kpiLeads').textContent = String(totalLeads);
+            document.getElementById('leadsStatusText').textContent = `จำนวน Leads ที่เข้าถึงได้: ${totalLeads} รายการ`;
           } else {
+            currentLeads = [];
             document.getElementById('kpiLeads').textContent = '0';
             document.getElementById('leadsStatusText').textContent = 'ไม่มีสิทธิ์เข้าถึงข้อมูล Leads';
           }
 
           if (currentPerms.canViewDeals && !isHrRestricted(profile)) {
             const [{ data: dealsData }] = await Promise.all([
-              supabase.from('ag_deals').select('*'),
+              supabase.from('ag_deals').select('*').order('created_at', { ascending: false }),
               loadProjects(),
               loadUsersMap(),
             ]);
@@ -337,7 +818,20 @@
         }
       }
 
+      // ฟิลเตอร์ / ค้นหา
+      document.getElementById('leadSearchInput')?.addEventListener('input', renderLeadsTable);
+      document.getElementById('dealMonthFilter')?.addEventListener('change', () => switchTab('deals'));
+      document.getElementById('dealYearFilter')?.addEventListener('change', () => switchTab('deals'));
+      document.getElementById('dealSearchInput')?.addEventListener('input', () => switchTab('deals'));
+
+      // เปิด/ปิด Modal และ CRUD
       document.addEventListener('click', async (e) => {
+        const closeBtn = e.target.closest('[data-close-modal]');
+        if (closeBtn) {
+          closeModal(closeBtn.dataset.closeModal);
+          return;
+        }
+
         const toggleBtn = e.target.closest('#togglePassBtn');
         if (toggleBtn) {
           const input = document.getElementById('passwordInput');
@@ -350,6 +844,82 @@
         const navBtn = e.target.closest('.nav-btn');
         if (navBtn) {
           switchTab(navBtn.dataset.tab);
+          return;
+        }
+
+        if (e.target.closest('#openLeadModalBtn')) {
+          document.getElementById('leadModalTitle').textContent = 'เพิ่ม Lead';
+          document.getElementById('leadForm').reset();
+          document.getElementById('leadIdInput').value = '';
+          openModal('leadModal');
+          return;
+        }
+
+        const editLeadBtn = e.target.closest('[data-edit-lead]');
+        if (editLeadBtn) {
+          const item = currentLeads.find((x) => String(x.id) === editLeadBtn.dataset.editLead);
+          if (!item) return;
+          document.getElementById('leadModalTitle').textContent = 'แก้ไข Lead';
+          document.getElementById('leadIdInput').value = item.id;
+          document.getElementById('leadNameInput').value = item.customer_name || '';
+          document.getElementById('leadPhoneInput').value = item.phone || '';
+          document.getElementById('leadProjectSelect').value = item.project_id || '';
+          document.getElementById('leadTypeInput').value = item.lead_type || 'RENT';
+          document.getElementById('leadStatusInput').value = item.status || 'new';
+          document.getElementById('leadNotesInput').value = item.notes || '';
+          openModal('leadModal');
+          return;
+        }
+
+        const deleteLeadBtn = e.target.closest('[data-delete-lead]');
+        if (deleteLeadBtn) {
+          if (!confirm('ยืนยันลบ Lead รายการนี้?')) return;
+          const { error } = await supabase.from('ag_leads').delete().eq('id', deleteLeadBtn.dataset.deleteLead);
+          if (error) return alert(`ลบไม่สำเร็จ: ${error.message}`);
+          await loadWorkspace();
+          switchTab('leads');
+          return;
+        }
+
+        if (e.target.closest('#openDealModalBtn')) {
+          document.getElementById('dealModalTitle').textContent = 'บันทึกดีลปกติ';
+          document.getElementById('dealForm').reset();
+          document.getElementById('dealIdInput').value = '';
+          document.getElementById('dealClosedDateInput').value = new Date().toISOString().slice(0, 10);
+          openModal('dealModal');
+          return;
+        }
+
+        if (e.target.closest('#openSpecialCaseModalBtn')) {
+          document.getElementById('specialCaseForm').reset();
+          openModal('specialCaseModal');
+          return;
+        }
+
+        const editDealBtn = e.target.closest('[data-edit-deal]');
+        if (editDealBtn) {
+          const item = currentDeals.find((x) => String(x.id) === editDealBtn.dataset.editDeal);
+          if (!item) return;
+          document.getElementById('dealModalTitle').textContent = 'แก้ไขดีล';
+          document.getElementById('dealIdInput').value = item.id;
+          document.getElementById('dealInvoiceInput').value = item.invoice_no || '';
+          document.getElementById('dealUnitInput').value = item.unit_code || '';
+          document.getElementById('dealProjectSelect').value = item.project_id || '';
+          document.getElementById('dealTypeInput').value = item.deal_type || 'RST_SHOP';
+          document.getElementById('dealAmountInput').value = item.sale_amount ?? item.amount ?? 0;
+          document.getElementById('dealClosedDateInput').value = String(item.closed_date || item.created_at || '').slice(0, 10);
+          document.getElementById('dealCommInput').value = item.commission_amount ?? item.personal_commission ?? 0;
+          openModal('dealModal');
+          return;
+        }
+
+        const deleteDealBtn = e.target.closest('[data-delete-deal]');
+        if (deleteDealBtn) {
+          if (!confirm('ยืนยันลบดีลรายการนี้?')) return;
+          const { error } = await supabase.from('ag_deals').delete().eq('id', deleteDealBtn.dataset.deleteDeal);
+          if (error) return alert(`ลบไม่สำเร็จ: ${error.message}`);
+          await loadWorkspace();
+          switchTab('deals');
           return;
         }
 
@@ -372,6 +942,68 @@
             window.location.replace(window.location.pathname);
           }
         }
+      });
+
+      document.getElementById('leadForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('leadIdInput').value;
+        const payload = {
+          customer_name: document.getElementById('leadNameInput').value.trim(),
+          phone: document.getElementById('leadPhoneInput').value.trim() || null,
+          project_id: document.getElementById('leadProjectSelect').value || null,
+          lead_type: document.getElementById('leadTypeInput').value,
+          status: document.getElementById('leadStatusInput').value,
+          notes: document.getElementById('leadNotesInput').value.trim() || null,
+          owner_employee_code: currentProfile?.employee_code || null,
+        };
+
+        const query = id
+          ? supabase.from('ag_leads').update(payload).eq('id', id)
+          : supabase.from('ag_leads').insert(payload);
+
+        const { error } = await query;
+        if (error) return alert(`บันทึก Lead ไม่สำเร็จ: ${error.message}`);
+        closeModal('leadModal');
+        await loadWorkspace();
+        switchTab('leads');
+      });
+
+      document.getElementById('dealForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('dealIdInput').value;
+        const payload = {
+          invoice_no: document.getElementById('dealInvoiceInput').value.trim(),
+          unit_code: document.getElementById('dealUnitInput').value.trim() || null,
+          project_id: document.getElementById('dealProjectSelect').value || null,
+          deal_type: document.getElementById('dealTypeInput').value,
+          sale_amount: Number(document.getElementById('dealAmountInput').value || 0),
+          closed_date: document.getElementById('dealClosedDateInput').value,
+          commission_amount: Number(document.getElementById('dealCommInput').value || 0),
+          employee_code: currentProfile?.employee_code || null,
+        };
+
+        const query = id
+          ? supabase.from('ag_deals').update(payload).eq('id', id)
+          : supabase.from('ag_deals').insert(payload);
+
+        const { error } = await query;
+        if (error) return alert(`บันทึกดีลไม่สำเร็จ: ${error.message}`);
+        closeModal('dealModal');
+        await loadWorkspace();
+        switchTab('deals');
+      });
+
+      document.getElementById('specialCaseForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        await handleSubmitSpecialCase({
+          invoice_no: document.getElementById('scInvoiceInput').value,
+          unit_code: document.getElementById('scUnitInput').value,
+          project_id: document.getElementById('scProjectSelect').value,
+          deal_type: document.getElementById('scDealTypeInput').value,
+          override_ycr_percent: document.getElementById('scOverrideInput').value,
+          c_mode: document.getElementById('scCModeInput').value,
+          special_reason: document.getElementById('scReasonInput').value,
+        });
       });
 
       document.getElementById('loginForm')?.addEventListener('submit', async (e) => {
