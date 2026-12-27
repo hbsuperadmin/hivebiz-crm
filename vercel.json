@@ -1,6 +1,0 @@
-{
-  "rewrites": [
-    { "source": "/supabaseClient.js", "destination": "/supabaseClient.js" },
-    { "source": "/(.*)", "destination": "/index.html" }
-  ]
-}
