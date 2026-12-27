@@ -15,15 +15,49 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   },
 });
 
-// ล็อกอินด้วยอีเมลและรหัสผ่านของ HiveWork
-export async function signInAgUser(email, password) {
+const FALLBACK_PROFILE_KEY = 'hivebiz_crm_fallback_profile';
+
+// แปลงรหัสพนักงาน (เช่น HB690002) -> อีเมลใน ag_inhouse_users แล้วเข้าสู่ระบบด้วย Supabase Auth
+export async function signInAgUser(empCodeOrEmail, password) {
+  const raw = String(empCodeOrEmail || '').trim();
+  if (!raw) throw new Error('กรุณากรอกรหัสพนักงาน');
+
+  let email = raw.toLowerCase();
+
+  if (!raw.includes('@')) {
+    const code = raw.toUpperCase();
+    const { data: matchedUser, error: lookupError } = await supabase
+      .from('ag_inhouse_users')
+      .select('email, employee_code, employment_status')
+      .ilike('employee_code', code)
+      .maybeSingle();
+
+    if (lookupError) {
+      throw new Error(`ค้นหารหัสพนักงานไม่สำเร็จ: ${lookupError.message}`);
+    }
+    if (!matchedUser?.email) {
+      throw new Error('ไม่พบรหัสพนักงานนี้ในระบบหรือยังไม่ได้ผูกอีเมล');
+    }
+    if (matchedUser.employment_status === 'resigned') {
+      throw new Error('พนักงานพ้นสภาพการปฏิบัติงานแล้ว');
+    }
+    email = String(matchedUser.email).trim().toLowerCase();
+  }
+
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) throw error;
+
+  if (typeof window !== 'undefined') {
+    window.localStorage.removeItem(FALLBACK_PROFILE_KEY);
+  }
   return data.user;
 }
 
 // ออกจากระบบ
 export async function signOutAgUser() {
+  if (typeof window !== 'undefined') {
+    window.localStorage.removeItem(FALLBACK_PROFILE_KEY);
+  }
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
