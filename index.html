@@ -16,7 +16,7 @@
       --danger: #9f2a2a;
       --ok: #1b6b4a;
     }
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -54,6 +54,7 @@
       border-radius: 8px;
       background: var(--cream);
       padding: 4px;
+      flex-shrink: 0;
     }
     .brand-title { font-size: 18px; font-weight: 700; color: var(--navy); }
     .brand-sub { font-size: 12px; color: var(--muted); }
@@ -100,6 +101,7 @@
       background: var(--cream);
       border-radius: 6px;
       padding: 3px;
+      flex-shrink: 0;
     }
     .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .badge {
@@ -183,7 +185,7 @@
   <section id="login-view" class="login-wrap">
     <form id="login-form" class="login-card">
       <div class="brand-row">
-        <img src="./public/HB-Logo.png" alt="HiveBiz Logo" />
+        <img src="/logo-hivebiz.png" alt="HiveBiz Logo" onerror="this.onerror=null;this.src='./public/HB-Logo.png';" />
         <div>
           <div class="brand-title">HiveBiz CRM</div>
           <div class="brand-sub">AG In-house Portal</div>
@@ -202,7 +204,7 @@
   <section id="app-view" class="hidden">
     <header class="topbar">
       <div class="topbar-left">
-        <img src="./public/HB-Logo.png" alt="HiveBiz Logo" />
+        <img src="/logo-hivebiz.png" alt="HiveBiz Logo" onerror="this.onerror=null;this.src='./public/HB-Logo.png';" />
         <div>
           <div style="font-weight:700;">HiveBiz CRM — AG In-house</div>
           <div id="user-sub" style="font-size:12px; opacity:0.8;"></div>
@@ -278,6 +280,15 @@
     const loginError = document.getElementById('login-error');
     const logoutBtn = document.getElementById('btn-logout');
 
+    function escapeHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
     function renderTable(containerId, rows) {
       const el = document.getElementById(containerId);
       if (!rows || rows.length === 0) {
@@ -285,12 +296,12 @@
         return;
       }
       const cols = Object.keys(rows[0]);
-      const head = cols.map((c) => `<th>${c}</th>`).join('');
+      const head = cols.map((c) => `<th>${escapeHtml(c)}</th>`).join('');
       const body = rows
         .map(
           (r) =>
             `<tr>${cols
-              .map((c) => `<td>${r[c] ?? ''}</td>`)
+              .map((c) => `<td>${escapeHtml(r[c])}</td>`)
               .join('')}</tr>`
         )
         .join('');
