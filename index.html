@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HiveBiz CRM — AG In-house</title>
+  <title>HIVEBIZ CRM — AG In-house</title>
   <style>
     :root {
       --navy: #0f2537;
@@ -15,6 +15,7 @@
       --muted: #64707d;
       --danger: #9f2a2a;
       --ok: #1b6b4a;
+      --accent: #4f46e5;
     }
     *, *::before, *::after { box-sizing: border-box; }
     body {
@@ -56,8 +57,24 @@
       padding: 4px;
       flex-shrink: 0;
     }
-    .brand-title { font-size: 18px; font-weight: 700; color: var(--navy); }
+    .brand-title { font-size: 18px; font-weight: 700; color: var(--navy); letter-spacing: 0.02em; }
     .brand-sub { font-size: 12px; color: var(--muted); }
+    .label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .label-row label { margin-bottom: 0; }
+    .toggle-pw {
+      background: none;
+      border: 0;
+      padding: 0;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent);
+      cursor: pointer;
+    }
     label { display: block; font-size: 13px; margin-bottom: 6px; color: var(--navy); font-weight: 600; }
     input, select {
       width: 100%;
@@ -185,15 +202,25 @@
   <section id="login-view" class="login-wrap">
     <form id="login-form" class="login-card">
       <div class="brand-row">
-        <img src="/logo-hivebiz.png" alt="HiveBiz Logo" onerror="this.onerror=null;this.src='./public/HB-Logo.png';" />
+        <img src="/logo-hivebiz.png" alt="HIVEBIZ CRM Logo" onerror="this.onerror=null;this.src='./public/logo-hivebiz.png';" />
         <div>
-          <div class="brand-title">HiveBiz CRM</div>
-          <div class="brand-sub">AG In-house Portal</div>
+          <div class="brand-title">HIVEBIZ CRM</div>
+          <div class="brand-sub">เข้าสู่ระบบด้วยรหัสพนักงาน</div>
         </div>
       </div>
-      <label for="email">อีเมล (HiveWork)</label>
-      <input id="email" type="email" required autocomplete="email" placeholder="name@hivebiz.co" />
-      <label for="password">รหัสผ่าน</label>
+      <label for="emp-code">รหัสพนักงาน *</label>
+      <input
+        id="emp-code"
+        type="text"
+        required
+        autocomplete="username"
+        placeholder="เช่น HB690002"
+        style="text-transform: uppercase;"
+      />
+      <div class="label-row">
+        <label for="password">รหัสผ่าน *</label>
+        <button type="button" id="toggle-pw" class="toggle-pw">แสดงรหัสผ่าน</button>
+      </div>
       <input id="password" type="password" required autocomplete="current-password" />
       <button type="submit" class="btn-primary">เข้าสู่ระบบ</button>
       <div id="login-error" class="msg-err"></div>
@@ -204,9 +231,9 @@
   <section id="app-view" class="hidden">
     <header class="topbar">
       <div class="topbar-left">
-        <img src="/logo-hivebiz.png" alt="HiveBiz Logo" onerror="this.onerror=null;this.src='./public/HB-Logo.png';" />
+        <img src="/logo-hivebiz.png" alt="HIVEBIZ CRM Logo" onerror="this.onerror=null;this.src='./public/logo-hivebiz.png';" />
         <div>
-          <div style="font-weight:700;">HiveBiz CRM — AG In-house</div>
+          <div style="font-weight:700;">HIVEBIZ CRM</div>
           <div id="user-sub" style="font-size:12px; opacity:0.8;"></div>
         </div>
       </div>
@@ -279,6 +306,8 @@
     const loginForm = document.getElementById('login-form');
     const loginError = document.getElementById('login-error');
     const logoutBtn = document.getElementById('btn-logout');
+    const pwInput = document.getElementById('password');
+    const togglePwBtn = document.getElementById('toggle-pw');
 
     function escapeHtml(val) {
       return String(val ?? '')
@@ -390,6 +419,12 @@
       switchTab('dashboard');
     }
 
+    togglePwBtn.addEventListener('click', () => {
+      const isHidden = pwInput.type === 'password';
+      pwInput.type = isHidden ? 'text' : 'password';
+      togglePwBtn.textContent = isHidden ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน';
+    });
+
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
@@ -397,26 +432,19 @@
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       loginError.textContent = '';
+      const empCode = document.getElementById('emp-code').value.trim().toUpperCase();
+      const password = pwInput.value;
       try {
-        await signInAgUser(
-          document.getElementById('email').value.trim(),
-          document.getElementById('password').value
-        );
+        await signInAgUser(empCode, password);
         await loadApp();
       } catch (err) {
-        loginError.textContent = err?.message || 'เข้าสู่ระบบไม่สำเร็จ';
+        loginError.textContent = err?.message || 'รหัสพนักงานหรือรหัสผ่านไม่ถูกต้อง';
       }
     });
 
     logoutBtn.addEventListener('click', async () => {
       await signOutAgUser();
       await loadApp();
-    });
-
-    supabase.auth.onAuthStateChange(() => {
-      loadApp().catch((err) => {
-        console.error(err);
-      });
     });
 
     loadApp().catch((err) => {
