@@ -17,7 +17,6 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 
 const FALLBACK_PROFILE_KEY = 'hivebiz_crm_fallback_profile';
 
-// แปลงรหัสพนักงาน (เช่น HB690002) -> อีเมลใน ag_inhouse_users แล้วเข้าสู่ระบบด้วย Supabase Auth
 export async function signInAgUser(empCodeOrEmail, password) {
   const raw = String(empCodeOrEmail || '').trim();
   if (!raw) throw new Error('กรุณากรอกรหัสพนักงาน');
@@ -53,16 +52,25 @@ export async function signInAgUser(empCodeOrEmail, password) {
   return data.user;
 }
 
-// ออกจากระบบ
 export async function signOutAgUser() {
   if (typeof window !== 'undefined') {
     window.localStorage.removeItem(FALLBACK_PROFILE_KEY);
+    window.sessionStorage.clear();
+    Object.keys(window.localStorage).forEach((key) => {
+      if (key.startsWith('sb-') && key.endsWith('-auth-token')) {
+        window.localStorage.removeItem(key);
+      }
+    });
   }
-  const { error } = await supabase.auth.signOut();
-  if (error) throw error;
+
+  try {
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error) throw error;
+  } catch (err) {
+    console.warn('signOut fallback:', err?.message || err);
+  }
 }
 
-// ดึงข้อมูลสิทธิ์ของผู้ใช้ปัจจุบันจาก View ag_inhouse_users
 export async function getCurrentAgProfile() {
   const {
     data: { user },
@@ -81,10 +89,9 @@ export async function getCurrentAgProfile() {
     .maybeSingle();
 
   if (error) throw error;
-  return data; // ถ้ายังไม่ผูก auth_user_id ใน hr_employees จะคืนค่า null แทนการพัง
+  return data;
 }
 
-// กติกาการแสดงเมนูฝั่งหน้าบ้าน (ทำงานควบคู่กับ RLS ใน Supabase เสมอ)
 export function getMenuPermissions(profile) {
   const role = profile?.ag_role;
   const isHrBlocked =
@@ -99,4 +106,14 @@ export function getMenuPermissions(profile) {
     canViewAllTeamData: role === 'admin' && !isHrBlocked,
     canManualOverrideCommission: role === 'admin' && !isHrBlocked,
   };
+}
+
+export function calcYcrDealRow(deal) {
+  const companyCommission = Number(deal?.company_commission ?? deal?.commission_amount ?? 0);
+  const splitA = Number(deal?.split_a ?? 0);
+  const splitB = Number(deal?.split_b ?? 0);
+  const splitC = Number(deal?.split_c ?? 0);
+  const ycrPercent = splitA + splitB + splitC;
+  const ycrCredit = (companyCommission * ycrPercent) / 100;
+  return { companyCommission, splitA, splitB, splitC, ycrPercent, ycrCredit };
 }
