@@ -1,10 +1,31 @@
 import { calcYcrDealRow } from './supabaseClient.js';
 
+const ROLE_LABELS = {
+  admin: 'ผู้ดูแลระบบ',
+  hr_admin: 'ผู้ดูแลฝ่ายบุคคล',
+  hr_no_comm: 'เจ้าหน้าที่ฝ่ายบุคคล',
+  ag_inhouse: 'ที่ปรึกษาอสังหาริมทรัพย์',
+};
+
+function formatRoleLabel(role) {
+  return ROLE_LABELS[role] ?? 'ไม่ระบุสิทธิ์';
+}
+
 function formatMoney(val) {
-  return Number(val || 0).toLocaleString('th-TH', {
+  const num = Number(val);
+  return (Number.isFinite(num) ? num : 0).toLocaleString('th-TH', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+}
+
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(val) {
@@ -12,10 +33,47 @@ function escapeCsv(val) {
   return `"${s}"`;
 }
 
-export function renderCommissionView(container, { profile, perms, deals = [], selectedMonth = '' }) {
+function getDealMonth(deal) {
+  const raw =
+    deal?.payout_date ||
+    deal?.close_date ||
+    deal?.payout_month ||
+    deal?.deal_month ||
+    deal?.created_at ||
+    '';
+  return String(raw).slice(0, 7);
+}
+
+function getDealPrice(deal) {
+  return Number(deal?.deal_value ?? deal?.deal_price ?? deal?.amount ?? 0) || 0;
+}
+
+function getDealCode(deal) {
+  return deal?.deal_code || deal?.inv_no || deal?.invoice_no || '-';
+}
+
+function getUnitLabel(deal) {
+  return deal?.unit_code || deal?.project_unit || deal?.title || '-';
+}
+
+function getDealType(deal) {
+  return deal?.deal_type || deal?.contract_type || '-';
+}
+
+function getCaseLabel(deal) {
+  return deal?.case_type || deal?.case_label || deal?.payout_status || '-';
+}
+
+export function renderCommissionView(
+  container,
+  { profile, perms, deals = [], selectedMonth = '' }
+) {
   if (!container) return;
 
-  if (!perms?.canViewDeals) {
+  const isHrBlocked =
+    profile?.ag_role === 'hr_no_comm' || profile?.hivework_role === 'hr_admin';
+
+  if (!perms?.canViewDeals || isHrBlocked) {
     container.innerHTML = `
       <div class="bg-white border border-slate-200 rounded-xl p-6 text-slate-600">
         บัญชีของคุณไม่มีสิทธิ์เข้าถึงข้อมูลดีลและค่าคอมมิชชั่น
@@ -24,18 +82,18 @@ export function renderCommissionView(container, { profile, perms, deals = [], se
     return;
   }
 
+  const safeDeals = Array.isArray(deals) ? deals : [];
+
   const months = Array.from(
-    new Set(
-      deals
-        .map((d) => String(d.payout_month || d.deal_month || '').slice(0, 7))
-        .filter(Boolean)
-    )
-  ).sort().reverse();
+    new Set(safeDeals.map(getDealMonth).filter((m) => /^\d{4}-\d{2}$/.test(m)))
+  )
+    .sort()
+    .reverse();
 
   const activeMonth = selectedMonth || months[0] || '';
   const filteredDeals = activeMonth
-    ? deals.filter((d) => String(d.payout_month || d.deal_month || '').startsWith(activeMonth))
-    : deals;
+    ? safeDeals.filter((d) => getDealMonth(d).startsWith(activeMonth))
+    : safeDeals;
 
   let totalCompanyComm = 0;
   let totalYcrCredit = 0;
@@ -43,24 +101,33 @@ export function renderCommissionView(container, { profile, perms, deals = [], se
   const rowsHtml = filteredDeals.length
     ? filteredDeals
         .map((deal, idx) => {
-          const calc = calcYcrDealRow(deal);
-          totalCompanyComm += calc.companyCommission;
-          totalYcrCredit += calc.ycrCredit;
+          const calc = calcYcrDealRow(deal) || {};
+          const dealPrice = getDealPrice(deal);
+          const companyCommission =
+            Number(calc.companyCommission ?? deal?.commission_amount ?? 0) || 0;
+          const splitA = Number(calc.splitA ?? 0) || 0;
+          const splitB = Number(calc.splitB ?? 0) || 0;
+          const splitC = Number(calc.splitC ?? 0) || 0;
+          const ycrPercent = Number(calc.ycrPercent ?? 0) || 0;
+          const ycrCredit = Number(calc.ycrCredit ?? 0) || 0;
+
+          totalCompanyComm += companyCommission;
+          totalYcrCredit += ycrCredit;
 
           return `
             <tr class="border-b border-slate-100 hover:bg-slate-50/70">
               <td class="px-3 py-2 text-center text-slate-600">${idx + 1}</td>
-              <td class="px-3 py-2 font-mono text-xs text-slate-800">${deal.inv_no || deal.invoice_no || '-'}</td>
-              <td class="px-3 py-2 text-slate-800">${deal.project_unit || deal.title || '-'}</td>
-              <td class="px-3 py-2 text-slate-700">${deal.contract_type || '-'}</td>
-              <td class="px-3 py-2 text-right tabular-nums">${formatMoney(deal.deal_price || deal.amount || 0)}</td>
-              <td class="px-3 py-2 text-right tabular-nums font-medium">${formatMoney(calc.companyCommission)}</td>
-              <td class="px-3 py-2 text-slate-700">${deal.case_type || deal.case_label || '-'}</td>
-              <td class="px-3 py-2 text-right tabular-nums">${calc.splitA}%</td>
-              <td class="px-3 py-2 text-right tabular-nums">${calc.splitB}%</td>
-              <td class="px-3 py-2 text-right tabular-nums">${calc.splitC}%</td>
-              <td class="px-3 py-2 text-right tabular-nums font-medium text-sky-700">${calc.ycrPercent}%</td>
-              <td class="px-3 py-2 text-right tabular-nums font-semibold text-emerald-700">${formatMoney(calc.ycrCredit)}</td>
+              <td class="px-3 py-2 font-mono text-xs text-slate-800">${escapeHtml(getDealCode(deal))}</td>
+              <td class="px-3 py-2 text-slate-800">${escapeHtml(getUnitLabel(deal))}</td>
+              <td class="px-3 py-2 text-slate-700">${escapeHtml(getDealType(deal))}</td>
+              <td class="px-3 py-2 text-right tabular-nums">${formatMoney(dealPrice)}</td>
+              <td class="px-3 py-2 text-right tabular-nums font-medium">${formatMoney(companyCommission)}</td>
+              <td class="px-3 py-2 text-slate-700">${escapeHtml(getCaseLabel(deal))}</td>
+              <td class="px-3 py-2 text-right tabular-nums">${splitA}%</td>
+              <td class="px-3 py-2 text-right tabular-nums">${splitB}%</td>
+              <td class="px-3 py-2 text-right tabular-nums">${splitC}%</td>
+              <td class="px-3 py-2 text-right tabular-nums font-medium text-sky-700">${ycrPercent}%</td>
+              <td class="px-3 py-2 text-right tabular-nums font-semibold text-emerald-700">${formatMoney(ycrCredit)}</td>
             </tr>
           `;
         })
@@ -74,6 +141,7 @@ export function renderCommissionView(container, { profile, perms, deals = [], se
     `;
 
   const todayStr = new Date().toLocaleDateString('th-TH');
+  const roleLabel = formatRoleLabel(profile?.ag_role);
 
   container.innerHTML = `
     <div class="space-y-4">
@@ -84,10 +152,10 @@ export function renderCommissionView(container, { profile, perms, deals = [], se
               แบบฟอร์มเบิกค่าคอมมิชชั่น (สำหรับ Agent RST-SP)
             </h2>
             <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-1 text-sm text-slate-700">
-              <div><span class="text-slate-500">ชื่อ - นามสกุล ผู้เบิก:</span> <strong class="font-medium">${profile?.full_name || '-'}</strong></div>
-              <div><span class="text-slate-500">รหัสพนักงาน:</span> <strong class="font-medium">${profile?.employee_code || '-'}</strong></div>
-              <div><span class="text-slate-500">วันที่ยื่นเบิก:</span> <strong class="font-medium">${todayStr}</strong></div>
-              <div><span class="text-slate-500">สิทธิ์:</span> <strong class="font-medium">${profile?.ag_role || '-'}</strong></div>
+              <div><span class="text-slate-500">ชื่อ - นามสกุล ผู้เบิก:</span> <strong class="font-medium">${escapeHtml(profile?.full_name || '-')}</strong></div>
+              <div><span class="text-slate-500">รหัสพนักงาน:</span> <strong class="font-medium">${escapeHtml(profile?.employee_code || '-')}</strong></div>
+              <div><span class="text-slate-500">วันที่ยื่นเบิก:</span> <strong class="font-medium">${escapeHtml(todayStr)}</strong></div>
+              <div><span class="text-slate-500">บทบาท:</span> <strong class="font-medium">${escapeHtml(roleLabel)}</strong></div>
             </div>
           </div>
 
@@ -100,7 +168,7 @@ export function renderCommissionView(container, { profile, perms, deals = [], se
                   ${months
                     .map(
                       (m) =>
-                        `<option value="${m}" ${m === activeMonth ? 'selected' : ''}>${m}</option>`
+                        `<option value="${escapeHtml(m)}" ${m === activeMonth ? 'selected' : ''}>${escapeHtml(m)}</option>`
                     )
                     .join('')}
                 </select>
@@ -138,7 +206,7 @@ export function renderCommissionView(container, { profile, perms, deals = [], se
             <thead>
               <tr class="bg-sky-900 text-white">
                 <th rowspan="2" class="px-3 py-2 border-r border-sky-800">ลำดับ</th>
-                <th rowspan="2" class="px-3 py-2 border-r border-sky-800">INV.NO</th>
+                <th rowspan="2" class="px-3 py-2 border-r border-sky-800">INV.NO / รหัสดีล</th>
                 <th rowspan="2" class="px-3 py-2 border-r border-sky-800">ชื่อโครงการ/เลขที่ห้อง</th>
                 <th rowspan="2" class="px-3 py-2 border-r border-sky-800">ประเภทสัญญา</th>
                 <th rowspan="2" class="px-3 py-2 border-r border-sky-800 text-right">ราคาขายหรือค่าเช่า</th>
@@ -173,7 +241,7 @@ export function renderCommissionView(container, { profile, perms, deals = [], se
     renderCommissionView(container, {
       profile,
       perms,
-      deals,
+      deals: safeDeals,
       selectedMonth: e.target.value,
     });
   });
@@ -181,7 +249,7 @@ export function renderCommissionView(container, { profile, perms, deals = [], se
   container.querySelector('#exportCommissionCsvBtn')?.addEventListener('click', () => {
     const headers = [
       'ลำดับ',
-      'INV.NO',
+      'INV.NO / รหัสดีล',
       'ชื่อโครงการ/เลขที่ห้อง',
       'ประเภทสัญญา',
       'ราคาขายหรือค่าเช่า',
@@ -196,21 +264,30 @@ export function renderCommissionView(container, { profile, perms, deals = [], se
     const lines = [headers.map(escapeCsv).join(',')];
 
     filteredDeals.forEach((deal, idx) => {
-      const calc = calcYcrDealRow(deal);
+      const calc = calcYcrDealRow(deal) || {};
+      const dealPrice = getDealPrice(deal);
+      const companyCommission =
+        Number(calc.companyCommission ?? deal?.commission_amount ?? 0) || 0;
+      const splitA = Number(calc.splitA ?? 0) || 0;
+      const splitB = Number(calc.splitB ?? 0) || 0;
+      const splitC = Number(calc.splitC ?? 0) || 0;
+      const ycrPercent = Number(calc.ycrPercent ?? 0) || 0;
+      const ycrCredit = Number(calc.ycrCredit ?? 0) || 0;
+
       lines.push(
         [
           idx + 1,
-          deal.inv_no || deal.invoice_no || '',
-          deal.project_unit || deal.title || '',
-          deal.contract_type || '',
-          deal.deal_price || deal.amount || 0,
-          calc.companyCommission,
-          deal.case_type || deal.case_label || '',
-          calc.splitA,
-          calc.splitB,
-          calc.splitC,
-          calc.ycrPercent,
-          calc.ycrCredit,
+          getDealCode(deal),
+          getUnitLabel(deal),
+          getDealType(deal),
+          dealPrice,
+          companyCommission,
+          getCaseLabel(deal),
+          splitA,
+          splitB,
+          splitC,
+          ycrPercent,
+          ycrCredit,
         ]
           .map(escapeCsv)
           .join(',')
