@@ -1,36 +1,11 @@
 import { calcYcrDealRow } from './supabaseClient.js';
 
-const DEAL_TYPE_META = {
-  SALE: {
-    label: 'งานขาย SDT',
-    shortLabel: 'SDT · ขาย',
-    capB: 50,
-    teamPool: 100,
-    companyPool: 0,
-    allowedB: ['YCR_B1_OWN', 'YCR_B1_BUY'],
-  },
-  RST_SHOP: {
-    label: 'งานเช่า RST (ใน Shop)',
-    shortLabel: 'RST · ใน Shop',
-    capB: 40,
-    teamPool: 90,
-    companyPool: 10,
-    allowedB: ['YCR_B2_OWN', 'YCR_B2_TEN'],
-  },
-  RST_OUT: {
-    label: 'งานเช่า RST (นอก Shop)',
-    shortLabel: 'RST · นอก Shop',
-    capB: 50,
-    teamPool: 100,
-    companyPool: 0,
-    allowedB: ['YCR_B3_OWN', 'YCR_B3_TEN'],
-  },
-};
+const VAT_RATE = 0.07;
 
-const C_MODE_META = {
-  C_PC_ALL: { label: 'PC ดูแลเองทั้งหมด (5% + 5%)', pcShare: 10, transferShare: 0 },
-  C_SPLIT: { label: 'แบ่งบางส่วน (PC 5% + ผู้รับช่วง 5%)', pcShare: 5, transferShare: 5 },
-  C_TRANSFER: { label: 'ส่งต่อทั้งหมด (ผู้รับช่วง 10%)', pcShare: 0, transferShare: 10 },
+const DEAL_TYPE_META = {
+  SALE: { label: 'งานขาย SDT', capB: 50, teamPool: 100, companyPool: 0 },
+  RST_SHOP: { label: 'งานเช่า RST (ใน Shop)', capB: 40, teamPool: 90, companyPool: 10 },
+  RST_OUT: { label: 'งานเช่า RST (นอก Shop)', capB: 50, teamPool: 100, companyPool: 0 },
 };
 
 const ROLE_LABELS = {
@@ -40,11 +15,9 @@ const ROLE_LABELS = {
   ag_inhouse: 'ที่ปรึกษาอสังหาริมทรัพย์',
 };
 
-const fmtMoney = (n) =>
-  (Number.isFinite(Number(n)) ? Number(n) : 0).toLocaleString('th-TH', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const fmtMoney = (v) =>
+  num(v).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const esc = (v) =>
   String(v ?? '')
@@ -53,38 +26,26 @@ const esc = (v) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-const escapeCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-
-function getDealMonth(deal) {
-  return String(
-    deal?.payout_date || deal?.close_date || deal?.payout_month || deal?.deal_month || ''
-  ).slice(0, 7);
+function calcExVat(amount, includesVat = true) {
+  const gross = num(amount);
+  if (!includesVat) return gross;
+  return gross / (1 + VAT_RATE);
 }
 
-function getDealValue(deal) {
-  return Number(deal?.deal_value ?? deal?.deal_price ?? deal?.amount ?? 0) || 0;
+function getHiddenCostTotal(deal) {
+  return (
+    num(deal?.hidden_cost_cleaning) +
+    num(deal?.hidden_cost_aircon) +
+    num(deal?.hidden_cost_other)
+  );
 }
 
-function validateSpecialCase(payload) {
-  const meta = DEAL_TYPE_META[payload.deal_type] || DEAL_TYPE_META.SALE;
-  const splitA = Number(payload.split_a || 0);
-  const splitB = Number(payload.split_b || 0);
-  const overridePct = Number(payload.override_ycr_percent || 0);
-  const reason = String(payload.special_reason || '').trim();
-
-  if (!reason) {
-    return 'กรุณาระบุเหตุผลเงื่อนไขพิเศษก่อนส่งคำขอ';
+function resolveProjectName(deal, projectsMap) {
+  if (deal?.project_id && projectsMap.has(deal.project_id)) {
+    const p = projectsMap.get(deal.project_id);
+    return p.project_name_th || p.project_name_en || '-';
   }
-  if (!Number.isFinite(overridePct) || overridePct < 0 || overridePct > 100) {
-    return 'เปอร์เซ็นต์ YCR ที่ขอต้องอยู่ระหว่าง 0–100%';
-  }
-  if (splitB > meta.capB) {
-    return `สัดส่วนฝั่ง B (${splitB}%) เกินเพดานของ ${meta.label} (${meta.capB}%)`;
-  }
-  if (splitA + splitB > meta.teamPool) {
-    return `ผลรวม A + B เกินเพดานจ่ายทีมของ ${meta.label} (${meta.teamPool}%)`;
-  }
-  return '';
+  return deal?.project_name_th || deal?.project_name || '-';
 }
 
 export function renderCommissionView(
@@ -93,8 +54,11 @@ export function renderCommissionView(
     profile,
     perms,
     deals = [],
+    projects = [],
+    usersMap = {},
     selectedMonth = '',
     selectedType = '',
+    searchQuery = '',
     specialFormOpen = false,
     specialError = '',
     onSubmitSpecialCase,
@@ -107,76 +71,104 @@ export function renderCommissionView(
   if (!perms?.canViewDeals || isHrBlocked) {
     container.innerHTML = `
       <div class="bg-white border border-slate-200 rounded-xl p-6 text-slate-600">
-        บัญชีของคุณไม่มีสิทธิ์เข้าถึงข้อมูลดีลและค่าคอมมิชชั่น
+        บัญชีของคุณไม่มีสิทธิ์เข้าถึงรายงานเบิกคอมมิชชั่น
       </div>
     `;
     return;
   }
 
-  const safeDeals = Array.isArray(deals) ? deals : [];
-  const months = [...new Set(safeDeals.map(getDealMonth).filter((m) => /^\d{4}-\d{2}$/.test(m)))]
+  const isAdmin = profile?.ag_role === 'admin';
+  const projectsMap = new Map((Array.isArray(projects) ? projects : []).map((p) => [p.id, p]));
+
+  const months = [
+    ...new Set(
+      deals
+        .map((d) => String(d.payout_date || d.close_date || '').slice(0, 7))
+        .filter((m) => /^\d{4}-\d{2}$/.test(m))
+    ),
+  ]
     .sort()
     .reverse();
 
   const activeMonth = selectedMonth || months[0] || '';
-  const rows = safeDeals.filter((d) => {
-    const mOk = !activeMonth || getDealMonth(d).startsWith(activeMonth);
+  const q = String(searchQuery || '').trim().toLowerCase();
+
+  const rows = deals.filter((d) => {
+    const mOk = !activeMonth || String(d.payout_date || d.close_date || '').startsWith(activeMonth);
     const tOk = !selectedType || d.deal_type === selectedType;
-    return mOk && tOk;
+    const projName = resolveProjectName(d, projectsMap).toLowerCase();
+    const inv = String(d.invoice_no || d.deal_code || '').toLowerCase();
+    const unit = String(d.unit_code || '').toLowerCase();
+    const qOk = !q || inv.includes(q) || projName.includes(q) || unit.includes(q);
+    return mOk && tOk && qOk;
   });
 
-  let sumCompany = 0;
-  let sumApprovedCredit = 0;
+  let sumSalesExVat = 0;
+  let sumPersonalComm = 0;
   let sumPendingSpecial = 0;
-  let sumCompanyPool = 0;
+  let sumHiddenCost = 0;
 
-  const tableRows = rows.length
+  const bodyHtml = rows.length
     ? rows
-        .map((d, i) => {
+        .map((d, idx) => {
           const calc = calcYcrDealRow(d) || {};
-          const meta = DEAL_TYPE_META[d.deal_type] || {
-            label: d.deal_type || '-',
-            shortLabel: d.deal_type || '-',
-            companyPool: 0,
-          };
-          const dealValue = getDealValue(d);
-          const companyComm = Number(calc.companyCommission ?? d.commission_amount ?? 0) || 0;
-          const credit = Number(calc.ycrCredit ?? 0) || 0;
-          const poolAmt = (companyComm * meta.companyPool) / 100;
+          const meta = DEAL_TYPE_META[d.deal_type] || { label: d.deal_type || '-' };
+          const includesVat = d.commission_includes_vat !== false;
+
+          const salesExVat = calcExVat(d.deal_value ?? d.deal_price ?? 0, includesVat);
+          const companyCommExVat = calcExVat(
+            calc.companyCommission ?? d.commission_amount ?? 0,
+            includesVat
+          );
+          const ycrPct = num(calc.ycrPercent);
+          const personalComm = (companyCommExVat * ycrPct) / 100;
+
+          const hiddenCost = getHiddenCostTotal(d);
           const isSpecial = Boolean(d.is_special_case);
           const isApproved = !isSpecial || d.approval_status === 'approved';
 
-          sumCompany += companyComm;
-          sumCompanyPool += poolAmt;
-          if (isApproved) sumApprovedCredit += credit;
-          else sumPendingSpecial += credit;
+          sumSalesExVat += salesExVat;
+          sumHiddenCost += hiddenCost;
+          if (isApproved) sumPersonalComm += personalComm;
+          else sumPendingSpecial += personalComm;
 
-          const statusBadge = isSpecial
+          const pcName = usersMap[d.pc_user_id] || d.pc_code || '-';
+          const foName = usersMap[d.fo_user_id] || d.fo_code || '-';
+          const invNo = d.invoice_no || d.deal_code || '-';
+          const projectLabel = resolveProjectName(d, projectsMap);
+
+          const statusHtml = isSpecial
             ? d.approval_status === 'approved'
               ? '<span class="px-2 py-0.5 rounded-full text-[11px] bg-emerald-50 text-emerald-700 font-medium">อนุมัติพิเศษ</span>'
-              : '<span class="px-2 py-0.5 rounded-full text-[11px] bg-amber-50 text-amber-800 font-medium">รออนุมัติพิเศษ</span>'
-            : '<span class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-700">ตามเกณฑ์ YCR</span>';
-
-          const splitText = `A ${Number(calc.splitA || 0)}% · B ${Number(calc.splitB || 0)}% · C ${Number(calc.splitC || 0)}%`;
+              : '<span class="px-2 py-0.5 rounded-full text-[11px] bg-amber-50 text-amber-800 font-medium">รออนุมัติ</span>'
+            : '<span class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-700">ตามเกณฑ์</span>';
 
           return `
             <tr class="border-b border-slate-100 hover:bg-slate-50/80">
-              <td class="px-3 py-2.5 text-center text-slate-500">${i + 1}</td>
-              <td class="px-3 py-2.5 font-mono text-xs text-slate-800">${esc(d.deal_code || d.inv_no || '-')}</td>
-              <td class="px-3 py-2.5 text-slate-800">${esc(d.unit_code || d.project_unit || '-')}</td>
+              <td class="px-3 py-2.5 text-center text-slate-500">${idx + 1}</td>
+              <td class="px-3 py-2.5 font-mono text-xs text-slate-900">${esc(invNo)}</td>
+              <td class="px-3 py-2.5 text-slate-800">${esc(projectLabel)}</td>
+              <td class="px-3 py-2.5 text-slate-700">${esc(d.unit_code || '-')}</td>
+              <td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded bg-sky-50 text-sky-800 text-xs">${esc(meta.label)}</span></td>
+              <td class="px-3 py-2.5 text-right tabular-nums">${fmtMoney(salesExVat)}</td>
+              <td class="px-3 py-2.5 text-right tabular-nums font-semibold text-emerald-700">${fmtMoney(personalComm)}</td>
+              ${
+                isAdmin
+                  ? `
+                    <td class="px-3 py-2.5 text-xs text-slate-700 whitespace-nowrap">
+                      PC: ${esc(pcName)} · FO: ${esc(foName)}
+                    </td>
+                    <td class="px-3 py-2.5 text-right tabular-nums text-rose-700" title="${esc(d.hidden_cost_note || 'แม่บ้าน/แอร์/อื่นๆ')}">
+                      ${fmtMoney(hiddenCost)}
+                    </td>
+                  `
+                  : ''
+              }
               <td class="px-3 py-2.5">
-                <span class="px-2 py-0.5 rounded bg-sky-50 text-sky-800 text-xs font-medium">${esc(meta.shortLabel)}</span>
-              </td>
-              <td class="px-3 py-2.5 text-right tabular-nums">${fmtMoney(dealValue)}</td>
-              <td class="px-3 py-2.5 text-right tabular-nums font-medium">${fmtMoney(companyComm)}</td>
-              <td class="px-3 py-2.5 text-xs text-slate-600 whitespace-nowrap">${esc(splitText)}</td>
-              <td class="px-3 py-2.5 text-right tabular-nums text-sky-700 font-medium">${Number(calc.ycrPercent || 0)}%</td>
-              <td class="px-3 py-2.5 text-right tabular-nums font-semibold text-emerald-700">${fmtMoney(credit)}</td>
-              <td class="px-3 py-2.5">
-                ${statusBadge}
+                ${statusHtml}
                 ${
                   isSpecial && d.special_reason
-                    ? `<div class="text-[11px] text-slate-500 truncate max-w-[220px] mt-0.5" title="${esc(d.special_reason)}">${esc(d.special_reason)}</div>`
+                    ? `<div class="text-[11px] text-slate-500 truncate max-w-[180px]" title="${esc(d.special_reason)}">${esc(d.special_reason)}</div>`
                     : ''
                 }
               </td>
@@ -186,122 +178,103 @@ export function renderCommissionView(
         .join('')
     : `
       <tr>
-        <td colspan="10" class="px-4 py-10 text-center text-slate-400">
-          ไม่พบรายการดีลตามตัวกรองที่เลือก
+        <td colspan="${isAdmin ? 10 : 8}" class="px-4 py-10 text-center text-slate-400">
+          ไม่พบรายการเบิกคอมมิชชั่น
         </td>
       </tr>
     `;
 
-  const roleLabel = ROLE_LABELS[profile?.ag_role] || 'ไม่ระบุสิทธิ์';
-  const todayStr = new Date().toLocaleDateString('th-TH');
+  const projectOptions = (Array.isArray(projects) ? projects : [])
+    .filter((p) => p.is_active !== false)
+    .map(
+      (p) =>
+        `<option value="${esc(p.id)}">${esc(p.project_name_th)} (${esc(p.project_name_en)})</option>`
+    )
+    .join('');
 
   container.innerHTML = `
     <div class="space-y-4">
-      <div class="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
         <div>
-          <h2 class="text-lg font-semibold text-slate-900">สรุปและเบิกค่าคอมมิชชั่น (YCR)</h2>
+          <h2 class="text-lg font-semibold text-slate-900">รายงานเบิกคอมมิชชั่น</h2>
           <p class="text-sm text-slate-500 mt-0.5">
-            ${esc(profile?.full_name || '-')} · ${esc(profile?.employee_code || '-')} · ${esc(roleLabel)} · วันที่ ${esc(todayStr)}
+            ${esc(profile?.full_name || '-')} · ${esc(profile?.employee_code || '-')} · ${esc(ROLE_LABELS[profile?.ag_role] || 'ไม่ระบุสิทธิ์')} · หัก VAT 7% ก่อนคำนวณคอมมิชชั่น
           </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+          <input
+            id="ycrSearch"
+            type="search"
+            value="${esc(searchQuery)}"
+            placeholder="ค้นหา INV / โครงการ / เลขห้อง"
+            class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white w-56"
+          />
           <select id="ycrMonth" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
             <option value="">ทุกเดือน</option>
             ${months.map((m) => `<option value="${esc(m)}" ${m === activeMonth ? 'selected' : ''}>${esc(m)}</option>`).join('')}
           </select>
-
           <select id="ycrType" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
             <option value="">ทุกหมวดงาน</option>
-            <option value="SALE" ${selectedType === 'SALE' ? 'selected' : ''}>งานขาย SDT (SALE)</option>
-            <option value="RST_SHOP" ${selectedType === 'RST_SHOP' ? 'selected' : ''}>งานเช่า RST · ใน Shop</option>
-            <option value="RST_OUT" ${selectedType === 'RST_OUT' ? 'selected' : ''}>งานเช่า RST · นอก Shop</option>
+            <option value="SALE" ${selectedType === 'SALE' ? 'selected' : ''}>งานขาย SDT</option>
+            <option value="RST_SHOP" ${selectedType === 'RST_SHOP' ? 'selected' : ''}>งานเช่า RST (ใน Shop)</option>
+            <option value="RST_OUT" ${selectedType === 'RST_OUT' ? 'selected' : ''}>งานเช่า RST (นอก Shop)</option>
           </select>
-
-          <button
-            id="exportCsvBtn"
-            type="button"
-            class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50"
-          >
-            ส่งออก CSV
-          </button>
-
-          <button
-            id="openSpecialBtn"
-            type="button"
-            class="px-3.5 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
-          >
+          <button id="openSpecialBtn" type="button" class="px-3.5 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800">
             + ยื่นเงื่อนไขพิเศษ
           </button>
         </div>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 ${isAdmin ? 'xl:grid-cols-4' : 'xl:grid-cols-3'} gap-3">
         <div class="bg-white border border-slate-200 rounded-xl p-4">
-          <div class="text-xs text-slate-500">ค่าคอมมิชชั่นจ่ายสุทธิ (อนุมัติแล้ว)</div>
-          <div class="text-2xl font-bold text-emerald-700 tabular-nums mt-1">${fmtMoney(sumApprovedCredit)}</div>
+          <div class="text-xs text-slate-500">ยอดขาย / เข้าบริษัท (หัก VAT 7%)</div>
+          <div class="text-2xl font-bold text-slate-900 tabular-nums mt-1">${fmtMoney(sumSalesExVat)}</div>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-4">
+          <div class="text-xs text-slate-500">ค่าคอมมิชชั่นส่วนตัว (อนุมัติแล้ว)</div>
+          <div class="text-2xl font-bold text-emerald-700 tabular-nums mt-1">${fmtMoney(sumPersonalComm)}</div>
         </div>
         <div class="bg-white border border-slate-200 rounded-xl p-4">
           <div class="text-xs text-slate-500">รออนุมัติเงื่อนไขพิเศษ</div>
           <div class="text-2xl font-bold text-amber-700 tabular-nums mt-1">${fmtMoney(sumPendingSpecial)}</div>
         </div>
-        <div class="bg-white border border-slate-200 rounded-xl p-4">
-          <div class="text-xs text-slate-500">ค่าคอมมิชชั่นเข้าบริษัท</div>
-          <div class="text-2xl font-bold text-slate-900 tabular-nums mt-1">${fmtMoney(sumCompany)}</div>
-        </div>
-        <div class="bg-white border border-slate-200 rounded-xl p-4">
-          <div class="text-xs text-slate-500">ส่วนต่าง Shop Pool (10% เช่าใน Shop)</div>
-          <div class="text-2xl font-bold text-sky-800 tabular-nums mt-1">${fmtMoney(sumCompanyPool)}</div>
-        </div>
+        ${
+          isAdmin
+            ? `
+              <div class="bg-white border border-slate-200 rounded-xl p-4">
+                <div class="text-xs text-slate-500">ต้นทุนแฝงรวม (แม่บ้าน/แอร์/อื่นๆ)</div>
+                <div class="text-2xl font-bold text-rose-700 tabular-nums mt-1">${fmtMoney(sumHiddenCost)}</div>
+              </div>
+            `
+            : ''
+        }
       </div>
 
-      <div id="specialCasePanel" class="${specialFormOpen ? '' : 'hidden '}bg-amber-50/80 border border-amber-200 rounded-2xl p-5 space-y-3">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-          <div>
-            <h3 class="text-sm font-semibold text-amber-950">ยื่นเบิกเงื่อนไขพิเศษ (ต้องให้ผู้ดูแลระบบอนุมัติก่อนนับยอดจ่ายสุทธิ)</h3>
-            <p id="specialRuleHint" class="text-xs text-amber-800 mt-0.5">
-              งานขาย SDT: เพดาน B 50% / จ่ายทีม 100% · งานเช่า RST ใน Shop: เพดาน B 40% / จ่ายทีม 90% (+ Pool 10%)
-            </p>
-          </div>
-        </div>
-
+      <div id="specialCasePanel" class="${specialFormOpen ? '' : 'hidden '}bg-amber-50/80 border border-amber-200 rounded-2xl p-5">
         <form id="specialCaseForm" class="grid grid-cols-1 md:grid-cols-6 gap-3">
           <input
-            name="deal_code"
+            name="invoice_no"
             required
-            placeholder="รหัสดีล เช่น DEAL-001"
-            class="md:col-span-1 border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
+            pattern="INV[0-9A-Za-z-]+"
+            placeholder="เลขที่ INV เช่น INV2027060001"
+            class="md:col-span-2 border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white font-mono"
           />
-          <select id="specialDealType" name="deal_type" class="md:col-span-1 border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+          <select name="project_id" required class="md:col-span-2 border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+            <option value="">เลือกโครงการ (BHub Connect)</option>
+            ${projectOptions}
+          </select>
+          <input
+            name="unit_code"
+            required
+            placeholder="เลขห้อง เช่น A1205"
+            class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
+          />
+          <select name="deal_type" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
             <option value="SALE">งานขาย SDT</option>
             <option value="RST_SHOP">เช่า RST (ใน Shop)</option>
             <option value="RST_OUT">เช่า RST (นอก Shop)</option>
           </select>
-          <select id="specialCMode" name="c_mode" class="md:col-span-1 border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
-            <option value="C_PC_ALL">C: PC ทั้งหมด (10%)</option>
-            <option value="C_SPLIT">C: แบ่งขา (5%+5%)</option>
-            <option value="C_TRANSFER">C: ส่งต่อ (10%)</option>
-          </select>
-          <input
-            name="split_a"
-            type="number"
-            step="1"
-            min="0"
-            max="100"
-            value="40"
-            placeholder="A (%)"
-            class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
-          />
-          <input
-            name="split_b"
-            type="number"
-            step="1"
-            min="0"
-            max="50"
-            value="40"
-            placeholder="B (%)"
-            class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
-          />
           <input
             name="override_ycr_percent"
             type="number"
@@ -315,19 +288,13 @@ export function renderCommissionView(
           <input
             name="special_reason"
             required
-            placeholder="พิมพ์เหตุผลเงื่อนไขพิเศษ (บังคับกรอก)"
-            class="md:col-span-6 border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
+            placeholder="เหตุผลเงื่อนไขพิเศษ (บังคับพิมพ์)"
+            class="md:col-span-5 border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
           />
-          <p id="specialFormError" class="${specialError ? '' : 'hidden '}md:col-span-6 text-xs text-rose-700 font-medium">
-            ${esc(specialError)}
-          </p>
+          <p class="${specialError ? '' : 'hidden '}md:col-span-6 text-xs text-rose-700 font-medium">${esc(specialError)}</p>
           <div class="md:col-span-6 flex justify-end gap-2">
-            <button id="cancelSpecialBtn" type="button" class="px-3.5 py-1.5 text-sm rounded-lg border border-slate-300 bg-white text-slate-700">
-              ยกเลิก
-            </button>
-            <button type="submit" class="px-4 py-1.5 text-sm rounded-lg bg-amber-700 text-white font-medium hover:bg-amber-800">
-              ส่งคำขออนุมัติ
-            </button>
+            <button id="cancelSpecialBtn" type="button" class="px-3.5 py-1.5 text-sm rounded-lg border border-slate-300 bg-white">ยกเลิก</button>
+            <button type="submit" class="px-4 py-1.5 text-sm rounded-lg bg-amber-700 text-white font-medium">ส่งคำขออนุมัติ</button>
           </div>
         </form>
       </div>
@@ -338,183 +305,63 @@ export function renderCommissionView(
             <thead class="bg-slate-900 text-white text-xs">
               <tr>
                 <th class="px-3 py-3 text-center">#</th>
-                <th class="px-3 py-3 text-left">รหัสดีล</th>
-                <th class="px-3 py-3 text-left">โครงการ/ห้อง</th>
+                <th class="px-3 py-3 text-left">เลขที่ INV</th>
+                <th class="px-3 py-3 text-left">โครงการ</th>
+                <th class="px-3 py-3 text-left">เลขห้อง</th>
                 <th class="px-3 py-3 text-left">หมวดงาน</th>
-                <th class="px-3 py-3 text-right">มูลค่าดีล</th>
-                <th class="px-3 py-3 text-right">คอมบริษัท</th>
-                <th class="px-3 py-3 text-left">สัดส่วน YCR</th>
-                <th class="px-3 py-3 text-right">% YCR</th>
-                <th class="px-3 py-3 text-right">เครดิตผู้เบิก</th>
-                <th class="px-3 py-3 text-left">สถานะ / หมายเหตุ</th>
+                <th class="px-3 py-3 text-right">ยอดขาย (หัก VAT 7%)</th>
+                <th class="px-3 py-3 text-right">คอมมิชชั่นส่วนตัว</th>
+                ${
+                  isAdmin
+                    ? `
+                      <th class="px-3 py-3 text-left">Cross Check (PC/FO)</th>
+                      <th class="px-3 py-3 text-right">ต้นทุนแฝง</th>
+                    `
+                    : ''
+                }
+                <th class="px-3 py-3 text-left">สถานะ</th>
               </tr>
             </thead>
-            <tbody>${tableRows}</tbody>
-            <tfoot>
-              <tr class="bg-slate-50 font-semibold text-slate-900 text-xs">
-                <td colspan="5" class="px-3 py-3 text-right">รวมตามตัวกรอง</td>
-                <td class="px-3 py-3 text-right tabular-nums">${fmtMoney(sumCompany)}</td>
-                <td colspan="2"></td>
-                <td class="px-3 py-3 text-right tabular-nums text-emerald-800">${fmtMoney(sumApprovedCredit)}</td>
-                <td class="px-3 py-3 text-amber-800 tabular-nums">รอ: ${fmtMoney(sumPendingSpecial)}</td>
-              </tr>
-            </tfoot>
+            <tbody>${bodyHtml}</tbody>
           </table>
         </div>
       </div>
     </div>
   `;
 
-  const updateHint = () => {
-    const dealType = container.querySelector('#specialDealType')?.value || 'SALE';
-    const meta = DEAL_TYPE_META[dealType] || DEAL_TYPE_META.SALE;
-    const hint = container.querySelector('#specialRuleHint');
-    if (hint) {
-      hint.textContent = `${meta.label}: เพดาน B ${meta.capB}% · จ่ายทีม ${meta.teamPool}%${
-        meta.companyPool ? ` · หัก Pool บริษัท ${meta.companyPool}% อัตโนมัติ` : ''
-      }`;
-    }
-  };
-  updateHint();
-
-  container.querySelector('#specialDealType')?.addEventListener('change', updateHint);
-
-  container.querySelector('#ycrMonth')?.addEventListener('change', (e) =>
+  const rerender = (patch = {}) =>
     renderCommissionView(container, {
       profile,
       perms,
-      deals: safeDeals,
-      selectedMonth: e.target.value,
+      deals,
+      projects,
+      usersMap,
+      selectedMonth: activeMonth,
       selectedType,
+      searchQuery,
       specialFormOpen,
       onSubmitSpecialCase,
-    })
-  );
+      ...patch,
+    });
 
-  container.querySelector('#ycrType')?.addEventListener('change', (e) =>
-    renderCommissionView(container, {
-      profile,
-      perms,
-      deals: safeDeals,
-      selectedMonth: activeMonth,
-      selectedType: e.target.value,
-      specialFormOpen,
-      onSubmitSpecialCase,
-    })
-  );
-
-  container.querySelector('#openSpecialBtn')?.addEventListener('click', () =>
-    renderCommissionView(container, {
-      profile,
-      perms,
-      deals: safeDeals,
-      selectedMonth: activeMonth,
-      selectedType,
-      specialFormOpen: !specialFormOpen,
-      onSubmitSpecialCase,
-    })
-  );
-
-  container.querySelector('#cancelSpecialBtn')?.addEventListener('click', () =>
-    renderCommissionView(container, {
-      profile,
-      perms,
-      deals: safeDeals,
-      selectedMonth: activeMonth,
-      selectedType,
-      specialFormOpen: false,
-      onSubmitSpecialCase,
-    })
-  );
+  container.querySelector('#ycrSearch')?.addEventListener('input', (e) => rerender({ searchQuery: e.target.value }));
+  container.querySelector('#ycrMonth')?.addEventListener('change', (e) => rerender({ selectedMonth: e.target.value }));
+  container.querySelector('#ycrType')?.addEventListener('change', (e) => rerender({ selectedType: e.target.value }));
+  container.querySelector('#openSpecialBtn')?.addEventListener('click', () => rerender({ specialFormOpen: !specialFormOpen }));
+  container.querySelector('#cancelSpecialBtn')?.addEventListener('click', () => rerender({ specialFormOpen: false, specialError: '' }));
 
   container.querySelector('#specialCaseForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const raw = Object.fromEntries(new FormData(e.currentTarget).entries());
-    const payload = {
-      ...raw,
-      split_a: Number(raw.split_a || 0),
-      split_b: Number(raw.split_b || 0),
-      override_ycr_percent: Number(raw.override_ycr_percent || 0),
-      c_mode_label: C_MODE_META[raw.c_mode]?.label || raw.c_mode,
-      is_special_case: true,
-      approval_status: 'pending_admin',
-      submitted_by: profile?.employee_code || '',
-    };
-
-    const validationErr = validateSpecialCase(payload);
-    if (validationErr) {
-      renderCommissionView(container, {
-        profile,
-        perms,
-        deals: safeDeals,
-        selectedMonth: activeMonth,
-        selectedType,
-        specialFormOpen: true,
-        specialError: validationErr,
-        onSubmitSpecialCase,
-      });
+    const payload = Object.fromEntries(new FormData(e.currentTarget).entries());
+    payload.override_ycr_percent = num(payload.override_ycr_percent);
+    payload.is_special_case = true;
+    payload.approval_status = 'pending_admin';
+    if (!String(payload.special_reason || '').trim()) {
+      rerender({ specialFormOpen: true, specialError: 'กรุณาระบุเหตุผลเงื่อนไขพิเศษ' });
       return;
     }
-
     if (typeof onSubmitSpecialCase === 'function') {
       await onSubmitSpecialCase(payload);
     }
-  });
-
-  container.querySelector('#exportCsvBtn')?.addEventListener('click', () => {
-    const headers = [
-      'ลำดับ',
-      'รหัสดีล',
-      'โครงการ/ห้อง',
-      'หมวดงาน',
-      'มูลค่าดีล',
-      'คอมบริษัท',
-      'A (%)',
-      'B (%)',
-      'C (%)',
-      '% YCR',
-      'เครดิตผู้เบิก',
-      'สถานะอนุมัติ',
-      'เหตุผลเงื่อนไขพิเศษ',
-    ];
-    const lines = [headers.map(escapeCsv).join(',')];
-
-    rows.forEach((d, idx) => {
-      const calc = calcYcrDealRow(d) || {};
-      const meta = DEAL_TYPE_META[d.deal_type] || { label: d.deal_type || '-' };
-      const statusText = d.is_special_case
-        ? d.approval_status === 'approved'
-          ? 'อนุมัติพิเศษ'
-          : 'รออนุมัติพิเศษ'
-        : 'ตามเกณฑ์ YCR';
-
-      lines.push(
-        [
-          idx + 1,
-          d.deal_code || d.inv_no || '',
-          d.unit_code || d.project_unit || '',
-          meta.label,
-          getDealValue(d),
-          Number(calc.companyCommission ?? d.commission_amount ?? 0) || 0,
-          Number(calc.splitA || 0),
-          Number(calc.splitB || 0),
-          Number(calc.splitC || 0),
-          Number(calc.ycrPercent || 0),
-          Number(calc.ycrCredit || 0),
-          statusText,
-          d.is_special_case ? d.special_reason || '' : '',
-        ]
-          .map(escapeCsv)
-          .join(',')
-      );
-    });
-
-    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `commission_${profile?.employee_code || 'user'}_${activeMonth || 'all'}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
   });
 }
