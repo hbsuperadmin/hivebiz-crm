@@ -73,19 +73,18 @@ export async function signOutAgUser() {
 
 export async function getCurrentAgProfile() {
   const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+    data: { session },
+    error: sessionError,
+  } = await supabase.auth.getSession();
 
-  if (authError) throw authError;
-  if (!user) return null;
+  if (sessionError || !session?.user) return null;
 
   const { data, error } = await supabase
     .from('ag_inhouse_users')
     .select(
       'employee_id, user_id, employee_code, full_name, nickname, email, supervisor_id, hivework_role, hivework_level, employment_status, ag_role'
     )
-    .eq('user_id', user.id)
+    .eq('user_id', session.user.id)
     .maybeSingle();
 
   if (error) throw error;
