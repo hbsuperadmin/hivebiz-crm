@@ -80,7 +80,7 @@
           <button data-tab="overview" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium bg-slate-900 text-white">
             ภาพรวม
           </button>
-          <button data-tab="leads" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-100">
+          <button data-tab="leads" data-nav="leads" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-100">
             Leads
           </button>
           <button data-tab="deals" data-nav="deals" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-100">
@@ -92,7 +92,7 @@
         </aside>
 
         <main class="flex-1 p-4 md:p-6 space-y-6">
-          <!-- แท็บภาพรวม (ตัดประเภทสมาชิกออกแล้ว) -->
+          <!-- แท็บภาพรวม -->
           <section id="tab-overview" class="space-y-4">
             <div class="bg-white border border-slate-200 rounded-xl p-5">
               <h2 id="welcomeTitle" class="text-lg font-semibold text-slate-900">สวัสดี</h2>
@@ -109,8 +109,8 @@
                 <div id="kpiDeals" class="text-2xl font-bold mt-1">0</div>
               </div>
               <div class="bg-white border border-slate-200 rounded-xl p-4">
-                <div class="text-xs text-slate-500">ระดับสิทธิ์ (ag_role)</div>
-                <div id="kpiRole" class="text-2xl font-bold mt-1">-</div>
+                <div class="text-xs text-slate-500">บทบาท</div>
+                <div id="kpiRole" class="text-xl font-bold mt-1 text-slate-900">-</div>
               </div>
             </div>
           </section>
@@ -142,6 +142,16 @@
       } from './supabaseClient.js';
       import { renderCommissionView } from './commissionView.js';
 
+      // แปลงรหัสสิทธิ์เป็นภาษาไทยสำหรับแสดงผลหน้าจอ (ไม่กระทบค่าจริงในฐานข้อมูล/RLS)
+      const ROLE_LABELS = {
+        admin: 'ผู้ดูแลระบบ',
+        hr_admin: 'ผู้ดูแลฝ่ายบุคคล',
+        hr_no_comm: 'เจ้าหน้าที่ฝ่ายบุคคล',
+        ag_inhouse: 'ที่ปรึกษาอสังหาริมทรัพย์',
+      };
+
+      const formatRoleLabel = (role) => ROLE_LABELS[role] ?? 'ไม่ระบุสิทธิ์';
+
       let currentProfile = null;
       let currentPerms = null;
       let currentDeals = [];
@@ -161,7 +171,16 @@
         if (passInput) passInput.value = '';
       }
 
+      function isHrRestricted(profile) {
+        return (
+          profile?.ag_role === 'hr_no_comm' ||
+          profile?.hivework_role === 'hr_admin'
+        );
+      }
+
       function switchTab(tabName) {
+        const canViewLeads = !isHrRestricted(currentProfile);
+        if (tabName === 'leads' && !canViewLeads) tabName = 'overview';
         if (tabName === 'deals' && !currentPerms?.canViewDeals) tabName = 'overview';
         if (tabName === 'settings' && !currentPerms?.canViewCommissionSettings) tabName = 'overview';
 
@@ -197,26 +216,34 @@
           currentProfile = profile;
           currentPerms = getMenuPermissions(profile);
 
+          const roleLabel = formatRoleLabel(profile.ag_role);
+          const canViewLeads = !isHrRestricted(profile);
+
           document.getElementById('headerUserBadge').textContent =
             `${profile.nickname || ''} (${profile.employee_code})`;
-          document.getElementById('headerRoleBadge').textContent = profile.ag_role || '-';
+          document.getElementById('headerRoleBadge').textContent = roleLabel;
           document.getElementById('welcomeTitle').textContent = `สวัสดี ${profile.full_name}`;
-          document.getElementById('profileSummary').textContent =
-            `ตำแหน่งระบบ: ${profile.hivework_role || '-'} | ระดับ: ${profile.hivework_level || '-'} | สิทธิ์ AG: ${profile.ag_role || '-'}`;
-          document.getElementById('kpiRole').textContent = profile.ag_role || '-';
+          document.getElementById('profileSummary').textContent = roleLabel;
+          document.getElementById('kpiRole').textContent = roleLabel;
 
+          document.querySelector('[data-nav="leads"]')?.classList.toggle('hidden', !canViewLeads);
           document.querySelector('[data-nav="deals"]')?.classList.toggle('hidden', !currentPerms.canViewDeals);
           document
             .querySelector('[data-nav="settings"]')
             ?.classList.toggle('hidden', !currentPerms.canViewCommissionSettings);
 
-          const { count: leadCount } = await supabase
-            .from('ag_leads')
-            .select('*', { count: 'exact', head: true });
-          document.getElementById('kpiLeads').textContent = String(leadCount ?? 0);
-          document.getElementById('leadsStatusText').textContent = `จำนวน Leads ที่เข้าถึงได้: ${leadCount ?? 0} รายการ`;
+          if (canViewLeads) {
+            const { count: leadCount } = await supabase
+              .from('ag_leads')
+              .select('*', { count: 'exact', head: true });
+            document.getElementById('kpiLeads').textContent = String(leadCount ?? 0);
+            document.getElementById('leadsStatusText').textContent = `จำนวน Leads ที่เข้าถึงได้: ${leadCount ?? 0} รายการ`;
+          } else {
+            document.getElementById('kpiLeads').textContent = '0';
+            document.getElementById('leadsStatusText').textContent = 'ไม่มีสิทธิ์เข้าถึงข้อมูล Leads';
+          }
 
-          if (currentPerms.canViewDeals) {
+          if (currentPerms.canViewDeals && !isHrRestricted(profile)) {
             const { data: dealsData } = await supabase.from('ag_deals').select('*');
             currentDeals = dealsData || [];
             document.getElementById('kpiDeals').textContent = String(currentDeals.length);
