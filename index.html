@@ -145,10 +145,21 @@
       let currentProfile = null;
       let currentPerms = null;
       let currentDeals = [];
+      let isLoggingOut = false;
 
       const loginView = document.getElementById('loginView');
       const appShell = document.getElementById('appShell');
       const loginError = document.getElementById('loginError');
+
+      function showLoginScreen() {
+        currentProfile = null;
+        currentPerms = null;
+        currentDeals = [];
+        appShell?.classList.add('hidden');
+        loginView?.classList.remove('hidden');
+        const passInput = document.getElementById('passwordInput');
+        if (passInput) passInput.value = '';
+      }
 
       function switchTab(tabName) {
         if (tabName === 'deals' && !currentPerms?.canViewDeals) tabName = 'overview';
@@ -176,54 +187,88 @@
       }
 
       async function loadWorkspace() {
-        const profile = await getCurrentAgProfile();
-        if (!profile) {
-          appShell.classList.add('hidden');
-          loginView.classList.remove('hidden');
+        try {
+          const profile = await getCurrentAgProfile();
+          if (!profile) {
+            showLoginScreen();
+            return;
+          }
+
+          currentProfile = profile;
+          currentPerms = getMenuPermissions(profile);
+
+          document.getElementById('headerUserBadge').textContent =
+            `${profile.nickname || ''} (${profile.employee_code})`;
+          document.getElementById('headerRoleBadge').textContent = profile.ag_role || '-';
+          document.getElementById('welcomeTitle').textContent = `สวัสดี ${profile.full_name}`;
+          document.getElementById('profileSummary').textContent =
+            `ตำแหน่งระบบ: ${profile.hivework_role || '-'} | ระดับ: ${profile.hivework_level || '-'} | สิทธิ์ AG: ${profile.ag_role || '-'}`;
+          document.getElementById('kpiRole').textContent = profile.ag_role || '-';
+
+          document.querySelector('[data-nav="deals"]')?.classList.toggle('hidden', !currentPerms.canViewDeals);
+          document
+            .querySelector('[data-nav="settings"]')
+            ?.classList.toggle('hidden', !currentPerms.canViewCommissionSettings);
+
+          const { count: leadCount } = await supabase
+            .from('ag_leads')
+            .select('*', { count: 'exact', head: true });
+          document.getElementById('kpiLeads').textContent = String(leadCount ?? 0);
+          document.getElementById('leadsStatusText').textContent = `จำนวน Leads ที่เข้าถึงได้: ${leadCount ?? 0} รายการ`;
+
+          if (currentPerms.canViewDeals) {
+            const { data: dealsData } = await supabase.from('ag_deals').select('*');
+            currentDeals = dealsData || [];
+            document.getElementById('kpiDeals').textContent = String(currentDeals.length);
+          } else {
+            currentDeals = [];
+            document.getElementById('kpiDeals').textContent = '0';
+          }
+
+          loginView.classList.add('hidden');
+          appShell.classList.remove('hidden');
+          switchTab('overview');
+        } catch (err) {
+          console.warn('Workspace load fallback:', err?.message || err);
+          showLoginScreen();
+        }
+      }
+
+      document.addEventListener('click', async (e) => {
+        const toggleBtn = e.target.closest('#togglePassBtn');
+        if (toggleBtn) {
+          const input = document.getElementById('passwordInput');
+          const isPass = input.type === 'password';
+          input.type = isPass ? 'text' : 'password';
+          toggleBtn.textContent = isPass ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน';
           return;
         }
 
-        currentProfile = profile;
-        currentPerms = getMenuPermissions(profile);
-
-        document.getElementById('headerUserBadge').textContent =
-          `${profile.nickname || ''} (${profile.employee_code})`;
-        document.getElementById('headerRoleBadge').textContent = profile.ag_role || '-';
-        document.getElementById('welcomeTitle').textContent = `สวัสดี ${profile.full_name}`;
-        document.getElementById('profileSummary').textContent =
-          `ตำแหน่งระบบ: ${profile.hivework_role || '-'} | ระดับ: ${profile.hivework_level || '-'} | สิทธิ์ AG: ${profile.ag_role || '-'}`;
-        document.getElementById('kpiRole').textContent = profile.ag_role || '-';
-
-        document.querySelector('[data-nav="deals"]')?.classList.toggle('hidden', !currentPerms.canViewDeals);
-        document
-          .querySelector('[data-nav="settings"]')
-          ?.classList.toggle('hidden', !currentPerms.canViewCommissionSettings);
-
-        const { count: leadCount } = await supabase
-          .from('ag_leads')
-          .select('*', { count: 'exact', head: true });
-        document.getElementById('kpiLeads').textContent = String(leadCount ?? 0);
-        document.getElementById('leadsStatusText').textContent = `จำนวน Leads ที่เข้าถึงได้: ${leadCount ?? 0} รายการ`;
-
-        if (currentPerms.canViewDeals) {
-          const { data: dealsData } = await supabase.from('ag_deals').select('*');
-          currentDeals = dealsData || [];
-          document.getElementById('kpiDeals').textContent = String(currentDeals.length);
-        } else {
-          currentDeals = [];
-          document.getElementById('kpiDeals').textContent = '0';
+        const navBtn = e.target.closest('.nav-btn');
+        if (navBtn) {
+          switchTab(navBtn.dataset.tab);
+          return;
         }
 
-        loginView.classList.add('hidden');
-        appShell.classList.remove('hidden');
-        switchTab('overview');
-      }
+        const logoutBtn = e.target.closest('#logoutBtn');
+        if (logoutBtn && !isLoggingOut) {
+          e.preventDefault();
+          isLoggingOut = true;
+          logoutBtn.disabled = true;
 
-      document.getElementById('togglePassBtn')?.addEventListener('click', (e) => {
-        const input = document.getElementById('passwordInput');
-        const isPass = input.type === 'password';
-        input.type = isPass ? 'text' : 'password';
-        e.currentTarget.textContent = isPass ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน';
+          try {
+            await signOutAgUser();
+          } catch (err) {
+            console.warn('Logout error:', err?.message || err);
+          } finally {
+            try {
+              window.localStorage.clear();
+              window.sessionStorage.clear();
+            } catch (_) {}
+            showLoginScreen();
+            window.location.replace(window.location.pathname);
+          }
+        }
       });
 
       document.getElementById('loginForm')?.addEventListener('submit', async (e) => {
@@ -245,29 +290,13 @@
         }
       });
 
-      document.getElementById('logoutBtn')?.addEventListener('click', async (e) => {
-        e.preventDefault();
-        const btn = e.currentTarget;
-        btn.disabled = true;
-        await signOutAgUser();
-        currentProfile = null;
-        currentPerms = null;
-        currentDeals = [];
-        appShell.classList.add('hidden');
-        loginView.classList.remove('hidden');
-        document.getElementById('passwordInput').value = '';
-        btn.disabled = false;
+      supabase.auth.onAuthStateChange((event) => {
+        if (event === 'SIGNED_OUT') {
+          showLoginScreen();
+        }
       });
 
-      document.querySelectorAll('.nav-btn').forEach((btn) => {
-        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-      });
-
-      loadWorkspace().catch((err) => {
-        console.error(err);
-        appShell.classList.add('hidden');
-        loginView.classList.remove('hidden');
-      });
+      loadWorkspace();
     </script>
   </body>
 </html>
